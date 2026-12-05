@@ -22,9 +22,9 @@
   "devDependencies": {
     "@mdi/js": "^7.4.47",
     "@types/node": "^26.6.6",
-    "@vitest/browser-playwright": "^5.1.0",
-    "oxlint": "1.93.0",
-    "oxlint-tsgolint": "7.0.2007",
+    "@vitest/browser-playwright": "^5.1.1",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2008",
     "playwright": "^1.65.1",
     "prettier": "^3.10.1",
     "typescript": "^7.0.2",
