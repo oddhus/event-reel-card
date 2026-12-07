@@ -33,7 +33,9 @@ A Home Assistant dashboard card that shows **one compact timeline of the day's e
   most six at once). Tap a row to play the exact clip over HLS, widen it by ±30 s, or
   download it.
 - **One row per moment.** An AI description and the Frigate review it belongs to become one
-  row. A second description of the same visit shows inside that row.
+  row. A second description of the same visit shows inside that row. An AI description on
+  a Frigate camera with no review gets the recording around it as its clip, and, with
+  Frigate integration 5.16.0 or newer, an animated preview of that moment.
 - **Filters and overview.** Category chips, a camera menu and a 24-hour strip you can tap,
   drag or step through with the arrow keys.
 - **Context bands.** Shade the times you were away, or the night, on the strip and the rows,
@@ -170,7 +172,7 @@ cameras:
 | `day_navigation` | `true` | Show the ‹ › buttons for earlier days. A past day runs from midnight to midnight. How far back it finds events depends on how long each source keeps them; the recorder keeps 10 days by default. |
 | `entities` | none | Entities whose state changes appear. An item is an entity id or an object with `entity`, `name`, `icon`, `category`, `states` (labels per state), `only_states`, `actor_attribute` and `camera`. See [Doors next to a camera](#doors-next-to-a-camera). |
 | `llmvision` | auto | `true`, `false`, or an object with `non_camera` (default `true`), `categories` and `enabled`. |
-| `frigate` | auto | `true`, `false`, or an object with `cameras` (`auto` or a list), `severity` (default `[alert, detection]`), `show_unmatched` (default `true`), `hide_unconfirmed` (default `false`), `clip_padding` (default `[10, 20]` seconds) and `enabled`. |
+| `frigate` | auto | `true`, `false`, or an object with `cameras` (`auto` or a list), `severity` (default `[alert, detection]`), `show_unmatched` (default `true`), `hide_unconfirmed` (default `false`), `clip_padding` (default `[10, 20]` seconds: the clip around a review, and the clip and preview around an AI event without one) and `enabled`. |
 | `event_reel` | auto | `true` or `false`: AI descriptions from the Event Reel integration. |
 | `nest` | auto | `true`, `false`, or an object with `events` (default `false`) and `enabled`. Used for doorbell clips; `events: true` also shows the Nest cameras' events as rows. See [Nest events](#nest-events). |
 | `camera_aliases` | none | Maps another camera entity (or an LLM Vision camera name) to a canonical camera, e.g. a Reolink entity to the Frigate camera of the same device. Applies to Event Reel events too. |
@@ -341,9 +343,15 @@ Set `cameras: { camera.x: { clip: preview } }` to skip the attempt for a camera.
 **"The recording has been deleted."** The clip is older than your Frigate recording
 retention.
 
-**No animated previews, only stills.** Previews come through the Frigate integration's
-notification proxy. If you disabled that option in the integration, the card falls back
-to still images.
+**"Frigate has no recording of this moment."** An AI event that no Frigate review covers
+plays the recording around it, and Frigate kept none for that time: it is older than your
+retention, or Frigate records only alerts and detections for that camera.
+
+**No animated previews, only stills.** A review's preview comes through the Frigate
+integration's notification proxy. If you disabled that option in the integration, the card
+falls back to still images. The preview of an AI event without a review needs the Frigate
+integration 5.16.0 or newer, and shows up about half a minute after the moment, once its
+span has passed.
 
 **A doorbell event has no clip.** Doorbell clips need the Nest integration, and a Nest
 camera that records clips (older models only take pictures). Event Reel links the clip

@@ -80,7 +80,9 @@ export const en = {
   "player.loading": "Loading clip…",
   "player.codec":
     "Full quality uses H.265, which this device can't play. Showing the preview instead.",
+  "player.codec_still": "Full quality uses H.265, which this device can't play.",
   "player.deleted": "The recording has been deleted.",
+  "player.no_recording": "Frigate has no recording of this moment.",
   "player.unavailable": "The recording isn't available.",
   "player.retry": "Try again",
   "player.preview_only": "Preview",

@@ -14,6 +14,7 @@ import type { TimelineItem } from "./core/grouping";
 import { Loader } from "./core/loader";
 import { MediaResolver } from "./core/media";
 import { mergeEvents } from "./core/merge";
+import { nextPreviewDue, withRecordedMedia } from "./core/recorded";
 import { nearestItem, timeAt } from "./core/strip";
 import { contextBands, historyTransitions, inAnyBand, mergeTransitions } from "./core/context";
 import type { ContextBand, Transition } from "./core/context";
@@ -39,7 +40,12 @@ import {
   nestEventsChanged,
 } from "./providers/nest";
 import { createEventReelProvider, latestEventReelBefore } from "./providers/eventreel";
-import { frigateProvider, latestReviewBefore, markReviewed } from "./providers/frigate";
+import {
+  frigateProvider,
+  latestReviewBefore,
+  markReviewed,
+  probeRangePreview,
+} from "./providers/frigate";
 import {
   createLlmVisionProvider,
   latestLlmVisionBefore,
@@ -139,6 +145,9 @@ export class EventReelCard extends LitElement {
   private _hass?: HomeAssistant;
   private _cameras?: CameraRegistry;
   private _caps?: Capabilities;
+  /** Whether the Frigate integration serves time-range previews; asked once per card. */
+  private _rangePreview = false;
+  private _rangePreviewAsked = false;
   private _results = new Map<string, ReelEvent[]>();
   private _live: ReelEvent[] = [];
   private _range?: TimeRange;
@@ -155,6 +164,10 @@ export class EventReelCard extends LitElement {
   private _language = "en";
   private _started = false;
   private _timer?: number;
+  /** Runs `_recompute` when a held-back preview is due (§3.5). */
+  private _previewTimer?: number;
+  /** The due time the preview timer last fired for. */
+  private _previewFired?: number;
   private _debounce = new Map<string, number>();
   private _unsubs: (() => void)[] = [];
   private _subscribed = new Set<string>();
@@ -413,6 +426,7 @@ export class EventReelCard extends LitElement {
     this._loader.reset(); // answers to requests made before this are dropped
     window.clearTimeout(this._firstPaintTimer);
     window.clearInterval(this._timer);
+    window.clearTimeout(this._previewTimer);
     for (const id of this._debounce.values()) window.clearTimeout(id);
     this._debounce.clear();
     for (const u of this._unsubs) u();
@@ -467,6 +481,17 @@ export class EventReelCard extends LitElement {
     });
     this._caps = detectCapabilities(this._hass, this._cameras);
     this._frigateSig = frigateSignature(this._hass.states);
+    if (!this._rangePreviewAsked && this._status("frigate") === "active") {
+      this._rangePreviewAsked = true;
+      void probeRangePreview(this._hass).then((yes) => {
+        // No answer (HA restarting, say): ask again when the registry is next built.
+        if (yes === undefined) this._rangePreviewAsked = false;
+        if (!yes) return;
+        this._rangePreview = true;
+        // A removed card keeps the answer for when it is back, and does nothing now.
+        if (this._started) this._recompute();
+      });
+    }
   }
 
   private _ctx(now = clock.now()): ProviderContext {
@@ -802,13 +827,43 @@ export class EventReelCard extends LitElement {
 
     const cfg = this._config;
     const now = clock.now();
-    const merged = mergeEvents([...byId.values()], {
+    const matched = mergeEvents([...byId.values()], {
       before: cfg.merge.before,
       after: cfg.merge.after,
       now,
       showUnmatched: cfg.frigate.show_unmatched,
       hideUnconfirmed: cfg.frigate.hide_unconfirmed,
     });
+    // AI moments no review covers still have footage on a Frigate camera (§3.5).
+    const cameras = this._cameras;
+    const listed =
+      cfg.frigate.cameras === "auto"
+        ? undefined
+        : new Set(cfg.frigate.cameras.map((key) => cameras?.resolve(key) ?? key));
+    const recorded =
+      cameras && this._status("frigate") === "active"
+        ? {
+            frigateOf: (key: string) =>
+              !listed || listed.has(key) ? cameras.get(key)?.frigate : undefined,
+            padding: cfg.frigate.clip_padding,
+            now,
+            previews: this._rangePreview,
+          }
+        : undefined;
+    const merged = recorded ? withRecordedMedia(matched, recorded) : matched;
+    // A preview held back until its span settles shows then, not at the next refresh.
+    window.clearTimeout(this._previewTimer);
+    const due = recorded ? nextPreviewDue(merged, recorded) : undefined;
+    // Once per due time: a clock that stands still (the harness's ?now=) must not loop.
+    if (due !== undefined && due !== this._previewFired && this._started) {
+      this._previewTimer = window.setTimeout(
+        () => {
+          this._previewFired = due;
+          this._recompute();
+        },
+        (due - now) * 1000 + 50,
+      );
+    }
     const start = this._range.start;
     // A past day ends at midnight; the live range keeps taking live events after its end.
     const end = this._day ? this._range.end : Infinity;

@@ -7,7 +7,7 @@ import type { PropertyValues } from "lit";
 import type HlsType from "hls.js/light";
 import { frigateMedia } from "../core/media";
 import type { MediaResolver } from "../core/media";
-import { countsAsStall, offersDownload, stallVerdict } from "../core/playback";
+import { countsAsStall, missingStatus, offersDownload, stallVerdict } from "../core/playback";
 import type { PlayerStatus } from "../core/playback";
 import type { Localize, MediaRef, ReelEvent } from "../types";
 import { motionAllowed } from "./preview";
@@ -64,6 +64,8 @@ export class EventReelPlayer extends LitElement {
   declare _status: Status;
   declare _fallbackUrl?: string;
   declare _fallbackFailed: boolean;
+  /** The preview the last fallback tried, so a new one can replace a still. */
+  private fallbackPath?: string;
   declare _downloadUrl?: string;
   /** The animated preview, looped over the player until the clip actually plays. */
   declare _pendingUrl?: string;
@@ -108,6 +110,16 @@ export class EventReelPlayer extends LitElement {
         this.currentKey = key;
         this._extra = [0, 0];
         this.needsStart = true;
+      } else if (
+        this._fallbackFailed &&
+        this.event?.preview?.[0] &&
+        this.event.preview[0].path !== this.fallbackPath &&
+        this._status !== "loading" &&
+        this._status !== "playing"
+      ) {
+        // A preview arrived after the fallback found none (a moment's preview waits until
+        // its span has passed, §3.5): show it in place of the still once it resolves.
+        void this.fallback(this.loadToken, this._status);
       }
     }
     if (changed.has("_extra") && changed.get("_extra") !== undefined) this.needsStart = true;
@@ -133,10 +145,10 @@ export class EventReelPlayer extends LitElement {
   private range(): [number, number] {
     const e = this.event!;
     const nowEnd = (this.now?.() ?? Date.now() / 1000) - 5;
-    return [
-      e.start - this.padding[0] - this._extra[0],
-      (e.end ?? nowEnd) + this.padding[1] + this._extra[1],
-    ];
+    // A review without an end is still running. A moment without a review (§3.5) is an
+    // instant: its clip is the padding around it.
+    const end = e.end ?? (e.frigate?.reviewId ? nowEnd : Math.min(e.start, nowEnd));
+    return [e.start - this.padding[0] - this._extra[0], end + this.padding[1] + this._extra[1]];
   }
 
   private stopWatchdog() {
@@ -216,7 +228,10 @@ export class EventReelPlayer extends LitElement {
         if (!data.fatal || !this.alive(token)) return;
         const code = (data.response as { code?: number } | undefined)?.code;
         if (data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR && code === 404) {
-          void this.fallback(token, "deleted");
+          void this.fallback(
+            token,
+            missingStatus(!!e.frigate?.reviewId, end, this.now?.() ?? Date.now() / 1000),
+          );
         } else if ((code === 401 || code === 403) && !this.authRetried) {
           // The signature expired mid-clip: sign again once.
           this.authRetried = true;
@@ -376,13 +391,16 @@ export class EventReelPlayer extends LitElement {
     this.hls = undefined;
     this._status = status;
     const ref = this.event?.preview?.[0];
-    if (!ref || !this.resolver) {
-      this._fallbackFailed = true;
-      return;
-    }
+    this.fallbackPath = ref?.path;
+    // The still (and a message that promises no preview) shows until the preview resolves.
+    this._fallbackFailed = true;
+    if (!ref || !this.resolver) return;
     try {
       const url = await this.resolver.url(ref);
-      if (this.alive(token)) this._fallbackUrl = url;
+      if (this.alive(token)) {
+        this._fallbackUrl = url;
+        this._fallbackFailed = false;
+      }
     } catch {
       if (this.alive(token)) this._fallbackFailed = true;
     }
@@ -438,9 +456,12 @@ export class EventReelPlayer extends LitElement {
   private message(): string | undefined {
     switch (this._status) {
       case "codec":
-        return this.t("player.codec");
+        // Without a preview to show, don't promise one.
+        return this.t(this._fallbackFailed ? "player.codec_still" : "player.codec");
       case "deleted":
         return this.t("player.deleted");
+      case "no_recording":
+        return this.t("player.no_recording");
       case "unavailable":
         return this.t("player.unavailable");
       default:
@@ -475,7 +496,10 @@ export class EventReelPlayer extends LitElement {
   protected override render() {
     if (!this.event) return nothing;
     const fallback =
-      this._status === "codec" || this._status === "deleted" || this._status === "unavailable";
+      this._status === "codec" ||
+      this._status === "deleted" ||
+      this._status === "no_recording" ||
+      this._status === "unavailable";
     const canWiden = !!this.event.frigate && !fallback;
     const msg = this.message();
     return html`

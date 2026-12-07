@@ -153,7 +153,7 @@ HTTP media through the integration proxy. `{iid}` is the instance id.
 | Still review thumbnail | `/api/frigate/{iid}/clips/review/thumb-{camera}-{review_id}.webp` (from `thumb_path`) | Route exists in v5.15.6 (`ReviewClipsProxyView`), normal auth. **Verify.** |
 | Still review thumbnail (alt) | `/api/frigate/{iid}/notifications/{review_id}/{camera}/review_thumbnail.webp` | Notification proxy |
 | Still object thumbnail | `/api/frigate/{iid}/thumbnail/{event_id}` | 9 KB |
-| Animated preview for a time range | `/api/frigate/{iid}/preview/{camera}/start/{s}/end/{e}` | ❌ **404 on v5.15.6.** The route was added on the integration's main branch on 2026-09-24 and is not in a release yet. Feature-detect it (§3.8), never require it. |
+| Animated preview for a time range | `/api/frigate/{iid}/preview/{camera}/start/{s}/end/{e}` | **Released in v5.16.0** (2026-12-01, `PreviewProxyView`); 404 on v5.15.x. Proxies Frigate's `/api/{camera}/start/{s}/end/{e}/preview.mp4`, see below. The card checks the version (§3.8) and never requires it. |
 | **Exact clip, streamed (HLS)** | `/api/frigate/{iid}/vod/{camera}/start/{s}/end/{e}/index.m3u8` | ✅ Verified end to end, see below |
 | Full-quality MP4 download | `/api/frigate/{iid}/recording/{camera}/start/{s}/end/{e}` | ~0.8 MB/s for 4K (75 s ≈ 60 MB). Download only. |
 
@@ -175,6 +175,23 @@ HTTP media through the integration proxy. `{iid}` is the instance id.
   6.3 Mbit/s (13.4 MB for a 17 s segment), which is heavy on mobile data. On the
   reference install most camera events come from that camera, so the codec fallback is a
   main path, not an edge case (§5.4).
+- **Time-range previews** (Frigate 0.18.4 source and the reference Frigate, checked
+  2026-12-07): `preview.mp4` cuts the span from the hourly preview recording (from the
+  live preview frames within the current hour), re-encodes it as H.264 at 8 fps sped up
+  about 8×, and answers `video/mp4` (about 35 KB for 30 s), cached by the browser for 7
+  days (`max_cache_age`). It is the same thing the review preview gives, which is this
+  route over the review's span ± 8 s. No preview for the span is a 404 JSON
+  (`Preview not found`), as past retention. Frigate builds the file anew for each request,
+  but the browser keeps an answer under the same signed URL, which the card reuses for
+  about an hour; so the card asks only once the span has ended (plus 10 s), or a preview
+  cut short would stick that long. A timer reruns the merge when the next one is due.
+- **Recordings for a time range:** `frigate/recordings/get` (`camera`, `after`, `before`
+  as whole seconds) lists the 10 s segments, `[]` where there are none. The card doesn't
+  need it: the VOD manifest answers 404 when no segment falls in the range (Frigate's
+  `vod_ts`), and the player reads that as "no recording" for a moment without a review.
+- **Integration version:** `manifest/get` with `integration: "frigate"` answers the
+  manifest, with `version` ("5.16.0"). HA core registers it without an admin check, so
+  every user may ask.
 - Never auto-download the MP4. Download only on an explicit button press.
 - **Ranges that end in the future** (checked on Frigate 0.18 directly, 2026-10-13): a VOD
   manifest or `clip.mp4` whose end is up to 20 s ahead returns the same segments as one
@@ -516,10 +533,21 @@ Goal: one row per real-world moment, with the AI title and description plus the 
    min and its end the max of the parts. `sources` lists both providers.
 5. **Doorbell:** a text event whose `camera_name` is a Nest token gets its clip from
    `media_source/resolve_media` and its still from the Nest `/thumbnail` path.
-6. A text event with no match keeps its `key_frame` image. **No synthesized clips in
-   M1.** The time-range preview route is not released (§2.2), and a VOD URL built from a
-   timestamp can point at missing footage. Later (P2): synthesize VOD after checking
-   coverage with `frigate/recordings/get`, and previews once the route ships.
+6. A text event with no match keeps its `key_frame` image. On a Frigate camera (and one
+   `frigate.cameras` allows) it also gets a `frigate` reference **without a review id**
+   (`core/recorded.ts`, after the merge): the player streams the VOD over the clip padding
+   around it, and with integration 5.16.0 or newer the row gets a time-range preview of
+   the same span once that span has passed (§2.2). *Done 2026-12-07.* Decided against a
+   coverage check with `frigate/recordings/get` before showing the player: the VOD's own
+   404 says the same, so the player shows "Frigate has no recording of this moment" (not
+   "deleted": the moment may never have been recorded) and falls back to the preview, then
+   the key frame. A review id is what marks a running review, an unreviewed dot and
+   "mark reviewed"; a reference without one is an instant. Known: Safari's native HLS
+   reports the 404 as a stall ("isn't available"), as for reviews. A 404 within two
+   minutes of the moment's clip end is "unavailable" with Try again, not "no recording":
+   Frigate decides whether to keep cached segments only when the activity ends. A preview
+   that arrives later replaces the still in an open player. Reviews (2026-12-07, Opus and
+   gpt-6-sol): see docs/review-log.md.
 7. A media event with no match is shown (`frigate.show_unmatched: true`, the default).
    Its title is the GenAI `metadata.title` if present, otherwise a localized
    "{Object} at {Camera}". This covers cameras without any AI producer.
@@ -593,8 +621,10 @@ configured differently.
   - LLM Vision: `hass.services.llmvision?.get_events`.
   - Event Reel: `hass.services.event_reel?.get_events`.
   - Nest: `hass.config.components` includes `nest`.
-  - Optional routes (the Frigate time-range preview) are probed once per session and
-    the result is cached.
+  - Optional routes (the Frigate time-range preview) are probed once per card and the
+    answer is kept: `manifest/get` for `frigate`, version 5.16.0 or newer (a prerelease
+    of 5.16.0, an older or unreadable version count as no). A request that fails gets no
+    answer and is asked again at the next refresh.
 - **Degrade, don't fail.** A missing provider is skipped silently when it was
   auto-enabled, with a warning chip when it was explicitly configured. A broken media
   route falls back to the next `MediaRef`: review preview → still → key frame → icon.
@@ -1006,7 +1036,7 @@ can already shade "away mode", but not say who, and a template can't read past s
 |---|---|
 | P0 (M1) | Entity provider, LLM Vision provider, Frigate reviews provider, many-to-one merge, doorbell clips by Nest token, compact rows, grouping (bursts, bounces, camera groups), animated previews with fallback chain, HLS player with codec fallback, rolling 24 h range, nb/en |
 | P1 | Mark reviewed (+ mark all), download, filter chips and summary, day strip, deep links, GUI editor and stub config, HACS release |
-| P2 | ~~Day navigation~~ (done), ~~context bands~~ (done), calendar provider, ~~Nest events as rows~~ (done), ~~bursts attached to camera events~~ (done), time-range previews and synthesized clips once the Frigate integration releases the preview route (with a recording-coverage check), faces/sub_labels chips and "unknown person only" filter, ~~GenAI threat badge~~ (done) and `scene` fallback, search across days (a one-day version was built and dropped as too little gain over the chips; revisit when AI descriptions are reliable), ~~presence at event time~~ (done), "Summarize the day" (off by default) |
+| P2 | ~~Day navigation~~ (done), ~~context bands~~ (done), calendar provider, ~~Nest events as rows~~ (done), ~~bursts attached to camera events~~ (done), ~~time-range previews and synthesized clips~~ (done, §3.5 step 6), faces/sub_labels chips and "unknown person only" filter, ~~GenAI threat badge~~ (done) and `scene` fallback, search across days (a one-day version was built and dropped as too little gain over the chips; revisit when AI descriptions are reliable), ~~presence at event time~~ (done), "Summarize the day" (off by default) |
 | P3 | Multi-camera sync, public provider API (`window.eventReel.registerProvider`), Reolink media-source provider, weekly heatmap |
 
 ---
@@ -1193,8 +1223,9 @@ can already shade "away mode", but not say who, and a template can't read past s
    one comes up.
 2. Should the card have a "timeline only" mode (no list, just the day strip plus a
    player) for wall tablets?
-3. When the Frigate integration releases the time-range preview route, enable previews
-   and synthesized clips for unmatched AI events (P2).
+3. ~~When the Frigate integration releases the time-range preview route, enable previews
+   and synthesized clips for unmatched AI events (P2).~~ Done after integration 5.16.0
+   (§3.5 step 6).
 
 ## 12. Review log
 

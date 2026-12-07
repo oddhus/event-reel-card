@@ -14,14 +14,38 @@ const HAVE_METADATA = 1;
 const HAVE_FUTURE_DATA = 3;
 
 /** Where a clip stands in the player (§5.4). */
-export type PlayerStatus = "loading" | "playing" | "codec" | "deleted" | "unavailable";
+export type PlayerStatus =
+  "loading" | "playing" | "codec" | "deleted" | "no_recording" | "unavailable";
 
 /**
- * Whether the player offers to download the clip it signed. A deleted recording has no
- * file to save. A clip that stalled or that the browser can't decode may still download
- * and play in another player, so those keep the offer.
+ * Whether the player offers to download the clip it signed. A deleted recording, or a
+ * moment Frigate never recorded, has no file to save. A clip that stalled or that the
+ * browser can't decode may still download and play in another player, so those keep the
+ * offer.
  */
-export const offersDownload = (status: PlayerStatus) => status !== "deleted";
+export const offersDownload = (status: PlayerStatus) =>
+  status !== "deleted" && status !== "no_recording";
+
+/**
+ * Seconds after a clip's end during which Frigate may still be keeping its segments in its
+ * cache (it decides whether to keep them when the activity ends), so a 404 isn't final.
+ */
+export const RECENT_CLIP = 120;
+
+/**
+ * What a VOD that answers 404 means. A review's recording existed once, so it was deleted.
+ * A moment without a review may never have been recorded (Frigate keeping only alerts and
+ * detections, say), unless it is so recent that the footage may still come: then it is
+ * unavailable, which offers Try again.
+ */
+export function missingStatus(
+  isReview: boolean,
+  clipEnd: number,
+  now: number,
+): "deleted" | "no_recording" | "unavailable" {
+  if (isReview) return "deleted";
+  return now - clipEnd < RECENT_CLIP ? "unavailable" : "no_recording";
+}
 
 export type StallVerdict = "wait" | "unavailable" | "codec";
 

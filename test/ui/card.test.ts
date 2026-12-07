@@ -860,3 +860,78 @@ describe("Nest events as rows (PLAN §3.2)", () => {
     await until(() => ids(m).includes(id));
   });
 });
+
+describe("AI moments without a review (PLAN §3.5)", () => {
+  type Preview = HTMLElement & { preview?: { path: string }[] };
+  const rowOf = (m: Mounted, uid: string) =>
+    must(
+      rows(m).find((r) => r.dataset.id === `llmvision:${uid}`),
+      `row ${uid}`,
+    );
+  const previewPaths = (row: HTMLElement) =>
+    (must(row.querySelector<Preview>("event-reel-preview"), "row preview").preview ?? []).map(
+      (p) => p.path,
+    );
+  const startOf = (m: Mounted, uid: string) =>
+    Date.parse(
+      must(
+        m.data.llmvision.find((e) => e.uid === uid),
+        uid,
+      ).start,
+    ) / 1000;
+
+  test("on a Frigate camera: a preview of the moment and a player for its recording", async () => {
+    const m = await mount();
+    await loaded(m);
+    const t = startOf(m, "ex-7");
+    // The default clip padding is 10 s before and 20 s after (README options table).
+    await until(() => previewPaths(rowOf(m, "ex-7")).length > 0);
+    expect(previewPaths(rowOf(m, "ex-7"))).toEqual([
+      `/api/frigate/frigate/preview/garage/start/${t - 10}/end/${t + 20}`,
+    ]);
+
+    await userEvent.click(rowOf(m, "ex-7"));
+    await m.card.updateComplete;
+    const detail = must(root(m).querySelector(".detail"), "detail");
+    expect(detail.querySelector("event-reel-player")).not.toBeNull();
+    // It is an instant, not a review still running.
+    expect(rowOf(m, "ex-7").textContent).not.toContain(en["meta.ongoing"]);
+  });
+
+  test("on a camera without Frigate: the key frame alone, as before", async () => {
+    const m = await mount();
+    await loaded(m);
+    expect(previewPaths(rowOf(m, "ex-6"))).toEqual([]);
+    await userEvent.click(rowOf(m, "ex-6"));
+    await m.card.updateComplete;
+    const detail = must(root(m).querySelector(".detail"), "detail");
+    expect(detail.querySelector("event-reel-player")).toBeNull();
+  });
+
+  test("before integration 5.16.0: the player, but no preview", async () => {
+    const m = await mount({ frigateVersion: "5.15.7" });
+    await loaded(m);
+    // Once the version check has been answered (and a little after, for the card to act).
+    await until(() => m.manifestAsked() > 0);
+    await sleep(100);
+    await m.card.updateComplete;
+    expect(previewPaths(rowOf(m, "ex-7"))).toEqual([]);
+    await userEvent.click(rowOf(m, "ex-7"));
+    await m.card.updateComplete;
+    expect(root(m).querySelector(".detail event-reel-player")).not.toBeNull();
+  });
+  test("a moment Frigate never recorded says so, without Download", async () => {
+    // The harness serves no recordings, so the VOD answers 404, as Frigate does.
+    const m = await mount();
+    await loaded(m);
+    await userEvent.click(rowOf(m, "ex-7"));
+    await m.card.updateComplete;
+    const player = must(root(m).querySelector(".detail event-reel-player"), "player");
+    const shadow = must(player.shadowRoot, "player shadow root");
+    await until(
+      () => shadow.querySelector(".msg")?.textContent === en["player.no_recording"],
+      15000,
+    );
+    expect(shadow.querySelector("a.button")).toBeNull();
+  });
+});

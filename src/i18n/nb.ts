@@ -82,7 +82,9 @@ export const nb: Strings = {
   "player.loading": "Laster klipp …",
   "player.codec":
     "Full kvalitet bruker H.265, som denne enheten ikke kan spille av. Viser forhåndsvisningen i stedet.",
+  "player.codec_still": "Full kvalitet bruker H.265, som denne enheten ikke kan spille av.",
   "player.deleted": "Opptaket er slettet.",
+  "player.no_recording": "Frigate har ikke noe opptak av dette øyeblikket.",
   "player.unavailable": "Opptaket er ikke tilgjengelig.",
   "player.retry": "Prøv igjen",
   "player.preview_only": "Forhåndsvisning",

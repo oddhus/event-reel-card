@@ -4,6 +4,7 @@ import { mountCard, parseSlow } from "./mount";
 // URL options:
 //   ?now=2026-10-08T21:00:00+02:00   pin the clock
 //   ?live=1                          real Frigate reviews and media through the Vite proxy (FRIGATE_URL)
+//   ?frigate_version=5.15.7          the Frigate integration version the mock reports (default 5.16.0)
 //   ?density=comfortable             row density
 //   ?ai=event_reel                   AI text from the Event Reel integration instead of LLM
 //                                    Vision (?ai=both: both, the same moments described twice)
@@ -41,6 +42,7 @@ const mounted = await mountCard({
   language: lang.value,
   dark: dark.checked,
   live: params.get("live") === "1",
+  frigateVersion: params.get("frigate_version") ?? undefined,
   local: (name) => localFiles[`./fixtures/${name}.local.json`]?.default,
 });
 

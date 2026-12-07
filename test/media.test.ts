@@ -5,12 +5,15 @@ import type { HomeAssistant } from "../src/ha-types";
 describe("media builders", () => {
   const ref = { instance: "frigate", camera: "entrance", reviewId: "123.4-abc" };
 
-  it("builds VOD and download paths with whole seconds", () => {
+  it("builds VOD, preview and download paths with whole seconds", () => {
     expect(frigateMedia.vod(ref, 1000.7, 1050.2).path).toBe(
       "/api/frigate/frigate/vod/entrance/start/1000/end/1051/index.m3u8",
     );
     expect(frigateMedia.recording(ref, 1000.7, 1050.2).path).toBe(
       "/api/frigate/frigate/recording/entrance/start/1000/end/1051",
+    );
+    expect(frigateMedia.rangePreview(ref, 1000.7, 1050.2).path).toBe(
+      "/api/frigate/frigate/preview/entrance/start/1000/end/1051",
     );
   });
 
