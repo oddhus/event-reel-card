@@ -319,3 +319,9 @@ real Frigate (PLAN §2.2, §3.5 step 6). Fixed:
   cache reasoning in PLAN §2.2.
 Left open: on native HLS (older iOS), a 404 manifest may surface as a decode error and
 mark the camera as H.265 for the session; not checked on a device.
+Checked in a real Home Assistant afterwards (Frigate integration 5.16.0, Frigate 0.18, the
+desktop app's Chromium), with AI events added in the browser only: the version check
+answered yes; signed time-range previews answered 200 `video/mp4` and looped in the rows; a
+held-back preview appeared on its timer; an H.264 and a 4K H.265 recording played through
+HA's VOD with ±30 s and Download; a moment 60 days back showed "no recording" without
+Download.
