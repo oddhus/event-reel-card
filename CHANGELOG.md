@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The project uses
 
 ## Unreleased
 
+## [0.8.0] - 2026-12-08
+
 ### Added
 
 - An AI event on a Frigate camera that no Frigate review covers now plays the recording
