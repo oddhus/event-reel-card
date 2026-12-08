@@ -204,6 +204,16 @@ export function exampleData(now: number): ExampleData {
   entry(t + 10);
   logbook.push({ when: t + 120, entity_id: "person.alex", state: "home" });
 
+  // An AI event on a Frigate camera that no review covers: its clip and preview come from
+  // the recording around it (§3.5).
+  ai(
+    "image.garage_person",
+    h(4.5),
+    "Person by the bikes",
+    "One person wheels a bike out of the garage.",
+    "ex-7",
+  );
+
   // An AI event on a camera without Frigate.
   ai(
     "camera.side_yard",

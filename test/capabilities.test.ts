@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasSource, providerStatus } from "../src/core/capabilities";
+import { hasSource, providerStatus, supportsRangePreview } from "../src/core/capabilities";
 import { normalizeConfig } from "../src/config";
 
 const none = { llmvision: false, event_reel: false, frigate: false, nest: false };
@@ -49,5 +49,35 @@ describe("Nest events as a source", () => {
         nest: true,
       }),
     ).toBe("off");
+  });
+});
+
+describe("supportsRangePreview", () => {
+  it("is true from integration 5.16.0 on", () => {
+    for (const v of ["5.16.0", "v5.16.0", "5.16.1", "5.17.0-beta.2", "6.0.0", " 5.16.0 "]) {
+      expect(supportsRangePreview(v), v).toBe(true);
+    }
+  });
+
+  it("counts a prerelease of 5.16.0 as older, as semver orders it", () => {
+    expect(supportsRangePreview("5.16.0-beta.1")).toBe(false);
+    expect(supportsRangePreview("v5.16.0-rc.2")).toBe(false);
+  });
+
+  it("is false before it, and for anything it can't read", () => {
+    for (const v of [
+      "5.15.7",
+      "5.15.6",
+      "4.99.99",
+      "5.16",
+      "5.16.0.1",
+      "",
+      "dev",
+      undefined,
+      null,
+      5.16,
+    ]) {
+      expect(supportsRangePreview(v), String(v)).toBe(false);
+    }
   });
 });

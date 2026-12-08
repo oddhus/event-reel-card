@@ -229,7 +229,8 @@ export function groupTimeline(events: ReelEvent[], opts: GroupingOptions): Timel
 
 /** Seconds from `t` to an event's span; a review still running lasts until `now`. */
 function gapTo(t: number, e: ReelEvent, now: number | undefined): number {
-  const end = e.end ?? (e.frigate && now !== undefined ? Math.max(now, e.start) : e.start);
+  const end =
+    e.end ?? (e.frigate?.reviewId && now !== undefined ? Math.max(now, e.start) : e.start);
   return Math.max(0, e.start - t, t - end);
 }
 

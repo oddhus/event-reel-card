@@ -30,7 +30,7 @@ function metaParts(view: CardView, e: ReelEvent): string[] {
   if (cam) parts.push(cam);
   if (e.end !== undefined && e.end > e.start && (e.camera || e.frigate)) {
     parts.push(formatDuration(e.end - e.start, t));
-  } else if (e.frigate && e.end === undefined) {
+  } else if (e.frigate?.reviewId && e.end === undefined) {
     parts.push(t("meta.ongoing"));
   }
   if (e.people?.length) parts.push(e.people.join(", "));

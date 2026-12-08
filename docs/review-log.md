@@ -299,3 +299,29 @@ the other's category (the rule on main). Left open: texts joined to Nest rows do
 toward `hide_unconfirmed` (PLAN §3.5). Checked on a real Home Assistant afterwards
 (PLAN §2.3): rows, the token join and playback work; clips Nest doesn't keep answer 404
 and show as unavailable.
+
+**2026-12-07, previews and clips for AI moments without a review.** Three rounds by a fresh
+Opus 5.5 context (Fable 5.2 was out of usage credits) and GPT-6-sol (xhigh), after checking
+the preview route in the Frigate integration v5.16.0 and Frigate 0.18.4 source and on a
+real Frigate (PLAN §2.2, §3.5 step 6). Fixed:
+- A VOD 404 within two minutes of the clip's end is "unavailable" with Try again, not "no
+  recording": Frigate may still hold the segments in its cache.
+- A failed `manifest/get` gets no answer and is asked again at the next refresh, instead of
+  turning previews off for the card's life; the probe runs only with the Frigate provider
+  active, and its answer never recomputes a removed card.
+- A preview held back until its span settles shows when due (a timer, once per due time,
+  so a pinned clock can't loop), and an open player picks it up in place of the still.
+- A prerelease of 5.16.0 counts as older; the H.265 message promises a preview only when
+  there is one; the still stays up while a fallback preview resolves.
+- Tests: the settle boundary uses literal times, the 5.15.7 browser test waits for the
+  harness to answer the version check, and a browser test covers "no recording".
+- Docs: `clip_padding`, the preview troubleshooting entry, the CHANGELOG wording and the
+  cache reasoning in PLAN §2.2.
+Left open: on native HLS (older iOS), a 404 manifest may surface as a decode error and
+mark the camera as H.265 for the session; not checked on a device.
+Checked in a real Home Assistant afterwards (Frigate integration 5.16.0, Frigate 0.18, the
+desktop app's Chromium), with AI events added in the browser only: the version check
+answered yes; signed time-range previews answered 200 `video/mp4` and looped in the rows; a
+held-back preview appeared on its timer; an H.264 and a 4K H.265 recording played through
+HA's VOD with ±30 s and Download; a moment 60 days back showed "no recording" without
+Download.

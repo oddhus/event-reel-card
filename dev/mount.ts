@@ -30,6 +30,8 @@ export type MountOptions = {
   dark?: boolean;
   /** Real Frigate reviews and media through the dev proxy (harness only). */
   live?: boolean;
+  /** The Frigate integration version `manifest/get` reports (default 5.16.0, with time-range previews). */
+  frigateVersion?: string;
   /** Private snapshots by name (`llmvision`, `logbook`), used with `live`. */
   local?: (name: string) => unknown;
 };
@@ -47,6 +49,8 @@ export type Mounted = {
   release(source: string): void;
   /** Changes an entity's state (a live change), keeping its attributes. */
   setState(entityId: string, state: string): void;
+  /** How many times the card asked for the Frigate integration's manifest. */
+  manifestAsked(): number;
   remove(): void;
 };
 
@@ -162,6 +166,7 @@ export async function mountCard(opts: MountOptions = {}): Promise<Mounted> {
   const inRange = (t: number, msg: Record<string, unknown>) =>
     t >= Number(msg.after ?? -Infinity) && t <= Number(msg.before ?? Infinity);
 
+  let manifestAsked = 0;
   const handlers: Record<string, WsHandler> = {
     "call_service:llmvision.get_events": () => ({
       response: {
@@ -215,6 +220,11 @@ export async function mountCard(opts: MountOptions = {}): Promise<Mounted> {
       const all: Record<string, unknown> = { ...data.history, ...data.nestEvents };
       const ids = Array.isArray(msg.entity_ids) ? (msg.entity_ids as string[]) : Object.keys(all);
       return Object.fromEntries(ids.filter((id) => id in all).map((id) => [id, all[id]]));
+    },
+    "manifest/get": (msg) => {
+      manifestAsked++;
+      if (msg.integration !== "frigate") throw new Error("Integration not found");
+      return { domain: "frigate", version: opts.frigateVersion ?? "5.16.0" };
     },
     "frigate/reviews/viewed": (msg) => {
       const ids = new Set(msg.ids as string[]);
@@ -339,6 +349,7 @@ export async function mountCard(opts: MountOptions = {}): Promise<Mounted> {
       };
       setHass({});
     },
+    manifestAsked: () => manifestAsked,
     remove: () => stage.remove(),
   };
 }

@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The project uses
 
 ## Unreleased
 
+### Added
+
+- An AI event on a Frigate camera that no Frigate review covers now plays the recording
+  around it (the `frigate.clip_padding` before and after), with ±30 s and Download as on a
+  review. With the Frigate integration 5.16.0 or newer its row also shows an animated
+  preview of that moment instead of only the key frame. When Frigate kept no recording of
+  that time, the player says so ("Frigate has no recording of this moment.") and shows the
+  preview, or the key frame. For a couple of minutes after the moment it offers Try again
+  instead, since Frigate may not have saved the footage yet.
+
 ## [0.7.0] - 2026-11-15
 
 ### Added

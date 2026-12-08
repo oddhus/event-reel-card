@@ -299,6 +299,19 @@ describe("changes attached to a camera row (PLAN §5.3)", () => {
     expect(groupTimeline([running, opened], { window: 120 })).toHaveLength(2);
   });
 
+  it("counts an AI moment with recorded footage but no review as an instant", () => {
+    // Its clip comes from the recording around it; nothing about it is still running.
+    const moment = ev({
+      provider: "llmvision",
+      start: 1000,
+      camera: "camera.entrance",
+      category: "person",
+      frigate: { instance: "frigate", camera: "entrance" },
+    });
+    const opened = near(door(1180, "Open"));
+    expect(groupTimeline([moment, opened], { window: 120, now: 1200 })).toHaveLength(2);
+  });
+
   it("attaches to a camera group as a whole", () => {
     const items = groupTimeline([cam(1000, 1030), cam(1100, 1130), ...entry(1050)], {
       window: 120,

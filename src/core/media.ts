@@ -42,6 +42,17 @@ export const frigateMedia = {
     };
   },
 
+  /**
+   * Animated preview of a time range, made by Frigate from its low-res preview recordings.
+   * The integration has the route since 5.16.0 (§2.2). For moments without a review.
+   */
+  rangePreview(ref: FrigateRef, start: number, end: number): MediaRef {
+    return {
+      kind: "mp4",
+      path: `/api/frigate/${enc(ref.instance)}/preview/${enc(ref.camera)}/start/${Math.floor(start)}/end/${Math.ceil(end)}`,
+    };
+  },
+
   /** Full-quality MP4 for download. */
   recording(ref: FrigateRef, start: number, end: number): MediaRef {
     return {

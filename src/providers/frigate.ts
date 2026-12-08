@@ -1,6 +1,7 @@
 // Frigate provider (custom integration, optional): review items through the HA Frigate
 // integration's websocket API. See PLAN.md §2.2.
 
+import { supportsRangePreview } from "../core/capabilities";
 import { categoryFromLabel } from "../core/categories";
 import type { CameraRegistry } from "../core/cameras";
 import { frigateMedia } from "../core/media";
@@ -289,4 +290,23 @@ export async function latestReviewBefore(
   );
   const valid = starts.filter((t): t is number => typeof t === "number");
   return valid.length ? Math.max(...valid) : undefined;
+}
+
+/**
+ * Whether the Frigate integration serves time-range previews: asks HA for its manifest
+ * (`manifest/get`, open to every user) and checks the version. Undefined when HA didn't
+ * answer (a dropped connection, a restart), so the card can ask again later.
+ */
+export async function probeRangePreview(
+  hass: ProviderContext["hass"],
+): Promise<boolean | undefined> {
+  try {
+    const manifest = await hass.callWS<{ version?: unknown } | null>({
+      type: "manifest/get",
+      integration: "frigate",
+    });
+    return supportsRangePreview(manifest?.version);
+  } catch {
+    return undefined;
+  }
 }
