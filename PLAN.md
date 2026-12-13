@@ -6,7 +6,7 @@ companion Event Reel integration or LLM Vision), Frigate
 review items with **animated thumbnails** and **the exact video clip**, Nest doorbell
 clips, and any other event you want to log.
 
-Status: v0.8.0 released 2026-12-08 (M1–M3 done, then loading and day navigation, review fixes, the Event Reel provider for the companion integration, the GenAI threat badge, playback that tells a stall from a codec failure, setup guidance, context bands, presence at event time, the unreviewed and nobody-home chips, doors attached to camera rows, Nest event rows, and previews and clips for AI moments without a review; §9, §2.6, §2.2, §3.5, §5.4, §5.9, §5.6, §5.10). Reviews are logged in [docs/review-log.md](docs/review-log.md) (§12). This
+Status: v0.9.0 released 2026-12-13 (M1–M3 done, then loading and day navigation, review fixes, the Event Reel provider for the companion integration, the GenAI threat badge, playback that tells a stall from a codec failure, setup guidance, context bands, presence at event time, the unreviewed and nobody-home chips, doors attached to camera rows, Nest event rows, and previews and clips for AI moments without a review; §9, §2.6, §2.2, §3.5, §5.4, §5.9, §5.6, §5.10). Reviews are logged in [docs/review-log.md](docs/review-log.md) (§12). This
 document is the brief for the implementing agent. Private details about the reference install
 (entity ids, hosts, camera mapping, deploy steps) live in `CLAUDE.local.md`, which is
 gitignored. Read it if it exists, and never copy its contents into tracked files.
@@ -320,6 +320,12 @@ install (HA 2026.10.1, Frigate 0.18.0, Ollama).
     same as in `media-source://nest/{device_id}/{token}` (§2.3), so the card builds the
     clip and the `/thumbnail` still from it, as for LLM Vision.
   - Detection: `hass.services.event_reel.get_events`.
+  - Search uses the released list command. Verified in the integration's websocket and
+    store code that camera permissions are checked and results are newest first. The
+    companion branch also emits optional one-based `key_frame_number` and `frame_count`
+    after storing a valid AI choice. Missing or invalid metadata keeps the old still order.
+    The integration uses the existing structured select selector for the frame choice,
+    validated against the oldest and newest pinned HA harnesses.
 - **AI Task** (`ai_task.generate_data`, HA core): `structure` with selectors gives a JSON
   answer. Attachments must be `media-source://camera/…` or `media-source://image/…`
   snapshots, or media sources that resolve to a **local file** ("Only local attachments
@@ -940,6 +946,14 @@ inside them. Use cases: "someone came while we were away" and "activity at night
   the strip (or the chip bar's place, without the strip) does. A day with bands but no
   events still shows the strip, the band chips (at 0) and the legend above the empty state.
 
+### 5.6.1 Event Reel history search
+
+With `search: true`, day navigation and the Event Reel provider active, a button opens a
+separate search over a rolling 1, 7, 14 or 30 days. Load only on demand. Filter the
+permission-checked snapshot locally and show 25 matches at a time. The integration caps a
+list at 5,000. Opening a match uses its HA calendar day outside the live range, the
+normal merge and alias logic, and the full list limit for that lookup. The URL stays put.
+
 ### 5.7 Deep links (P1)
 
 Open a specific event from a URL: `…/dashboard/view#reel=<event id>` or
@@ -1043,7 +1057,7 @@ can already shade "away mode", but not say who, and a template can't read past s
 |---|---|
 | P0 (M1) | Entity provider, LLM Vision provider, Frigate reviews provider, many-to-one merge, doorbell clips by Nest token, compact rows, grouping (bursts, bounces, camera groups), animated previews with fallback chain, HLS player with codec fallback, rolling 24 h range, nb/en |
 | P1 | Mark reviewed (+ mark all), download, filter chips and summary, day strip, deep links, GUI editor and stub config, HACS release |
-| P2 | ~~Day navigation~~ (done), ~~context bands~~ (done), calendar provider, ~~Nest events as rows~~ (done), ~~bursts attached to camera events~~ (done), ~~time-range previews and synthesized clips~~ (done, §3.5 step 6), faces/sub_labels chips and "unknown person only" filter, ~~GenAI threat badge~~ (done) and `scene` fallback, search across days (a one-day version was built and dropped as too little gain over the chips; revisit when AI descriptions are reliable), ~~presence at event time~~ (done), "Summarize the day" (off by default) |
+| P2 | ~~Day navigation~~ (done), ~~context bands~~ (done), calendar provider, ~~Nest events as rows~~ (done), ~~bursts attached to camera events~~ (done), ~~time-range previews and synthesized clips~~ (done, §3.5 step 6), faces/sub_labels chips and "unknown person only" filter, ~~GenAI threat badge~~ (done) and `scene` fallback, ~~Event Reel search across days~~ (unreleased), ~~presence at event time~~ (done), "Summarize the day" (off by default) |
 | P3 | Multi-camera sync, public provider API (`window.eventReel.registerProvider`), Reolink media-source provider, weekly heatmap |
 
 ---

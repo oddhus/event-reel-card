@@ -23,6 +23,21 @@ const isMedia = (e: ReelEvent) => e.provider === "frigate";
 
 const VAGUE: Category[] = ["motion", "custom"];
 
+/** An explicitly chosen frame leads the still chain. Keep all existing media fallbacks. */
+function descriptionMedia(texts: ReelEvent[], media?: ReelEvent) {
+  const info = texts.find((e) => e.selectedFrame) ?? texts.find((e) => e.analysis ?? e.origin);
+  const selected = info?.selectedFrame;
+  const stills = [...(media?.thumbnail ?? []), ...texts.flatMap((t) => t.thumbnail ?? [])];
+  return {
+    analysis: info?.analysis,
+    origin: info?.origin,
+    selectedFrame: selected,
+    thumbnail: selected
+      ? [selected.image, ...stills.filter((m) => m.path !== selected.image.path)]
+      : stills,
+  };
+}
+
 function mergeGroup(media: ReelEvent, texts: ReelEvent[]): ReelEvent {
   const [first, ...rest] = texts;
   // A text may already carry extra descriptions (the same clip described twice).
@@ -49,7 +64,7 @@ function mergeGroup(media: ReelEvent, texts: ReelEvent[]): ReelEvent {
     description: first.description ?? media.description,
     extra: extra.length ? extra : undefined,
     category: VAGUE.includes(first.category) ? media.category : first.category,
-    thumbnail: [...(media.thumbnail ?? []), ...texts.flatMap((t) => t.thumbnail ?? [])],
+    ...descriptionMedia(texts, media),
     raw: { media: media.raw, texts: texts.map((t) => t.raw) },
   };
 }
@@ -100,7 +115,7 @@ function collapseSameClip(texts: ReelEvent[]): ReelEvent[] {
         ...(first.extra ?? []),
         ...rest.map((r) => ({ start: r.start, title: r.title, description: r.description })),
       ],
-      thumbnail: [...(first.thumbnail ?? []), ...rest.flatMap((r) => r.thumbnail ?? [])],
+      ...descriptionMedia(same),
     };
   });
 }

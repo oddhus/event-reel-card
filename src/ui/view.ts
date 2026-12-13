@@ -2,6 +2,7 @@
 // render, and the actions their controls call. The templates render into the card's shadow
 // root, so the card's styles apply, and they keep no state of their own.
 
+import type { ArchiveControls } from "./archive";
 import type { NormalizedConfig } from "../config";
 import type { Capabilities } from "../core/capabilities";
 import type { ContextBand } from "../core/context";
@@ -14,6 +15,7 @@ import type { TimeFormatOptions } from "../core/time";
 import type { Category, Localize, ReelEvent, TimeRange } from "../types";
 
 export type CardView = {
+  archive?: ArchiveControls;
   t: Localize;
   config: NormalizedConfig;
   resolver: MediaResolver;

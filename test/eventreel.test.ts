@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { archiveRows, emptyArchiveFilter, searchArchive } from "../src/core/archive";
 import { normalizeConfig } from "../src/config";
 import { buildCameraRegistry } from "../src/core/cameras";
 import { mergeEvents } from "../src/core/merge";
@@ -377,5 +378,78 @@ describe("event_reel config", () => {
     expect(off.event_reel).toBe(false);
     const on = formToConfig({ ...configToForm(off), event_reel_enabled: true }, off, base);
     expect("event_reel" in on).toBe(false);
+  });
+});
+
+describe("archive and key frames", () => {
+  it("keeps an AI choice ahead of both Nest and Frigate stills after merging", () => {
+    const [text] = eventReelToEvents([{ ...doorbell, key_frame_number: 3, frame_count: 4 }], ctx());
+    const review = ev({
+      id: "frigate:r",
+      provider: "frigate",
+      camera: "camera.doorbell",
+      start: iso("2026-10-08T11:44:50Z"),
+      end: iso("2026-10-08T11:45:30Z"),
+      thumbnail: [{ kind: "image", path: "/review.jpg" }],
+    });
+    const [row] = mergeEvents([review, text], {
+      before: 15,
+      after: 30,
+      now: iso("2026-10-08T12:00:00Z"),
+      showUnmatched: true,
+      hideUnconfirmed: false,
+    });
+    expect(row.id).toBe("frigate:r");
+    expect(row.thumbnail?.map((m) => m.path)).toEqual([
+      "media-source://media_source/local/event_reel/2026-10-08/abc.jpg",
+      "/review.jpg",
+      expect.stringContaining("TOKEN1"),
+    ]);
+    expect(row.selectedFrame).toMatchObject({ number: 3, total: 4 });
+    expect(row.analysis).toBe("ok");
+    expect(row.origin).toBe("nest");
+  });
+  it("ignores an out-of-range choice and unknown outcome", () => {
+    const [text] = eventReelToEvents(
+      [{ ...doorbell, key_frame_number: 7, frame_count: 3, analysis: "unknown" }],
+      ctx(),
+    );
+    expect(text.selectedFrame).toBeUndefined();
+    expect(text.thumbnail?.[0].path).toContain("TOKEN1");
+    expect(text.analysis).toBeUndefined();
+  });
+  it("combines text across visible fields with camera, outcome, origin and category", () => {
+    const rows = archiveRows(
+      eventReelToEvents(
+        [
+          doorbell,
+          { ...doorbell, id: "b", analysis: "failed" },
+          { ...doorbell, id: "c", source: "service" },
+          { ...doorbell, id: "d", category: "motion" },
+          { ...doorbell, id: "e", camera: "camera.entrance" },
+        ],
+        ctx(),
+      ),
+      () => "Porch",
+      getLocalize("nb"),
+    );
+    expect(
+      searchArchive(rows, {
+        query: "PORCH sweater ringeklokke",
+        camera: "camera.doorbell",
+        analysis: "ok",
+        origin: "nest",
+        category: "doorbell",
+      }).map((r) => r.event.id),
+    ).toEqual(["event_reel:abc"]);
+    expect(searchArchive(rows, { ...emptyArchiveFilter(), query: "TOKEN1" })).toEqual([]);
+  });
+  it("keeps history requests opt-in across editor changes", () => {
+    const base = { type: "custom:event-reel-card" };
+    expect(normalizeConfig(base).search).toBe(false);
+    expect(formToConfig({ ...configToForm(base), search: true }, base)).toEqual({
+      ...base,
+      search: true,
+    });
   });
 });

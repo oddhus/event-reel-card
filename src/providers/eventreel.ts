@@ -25,6 +25,8 @@ export type EventReelRecord = {
   /** `video: false` for a Nest camera that sent only a picture (no clip). */
   nest?: { device_id?: string; event_token?: string; video?: boolean } | null;
   analysis?: string;
+  key_frame_number?: number;
+  frame_count?: number;
 };
 
 export type EventReelMapContext = {
@@ -61,7 +63,22 @@ export function eventReelToEvents(raw: EventReelRecord[], ctx: EventReelMapConte
     // A camera without clips: its Nest media is a picture, not something to play.
     const clip = e.nest?.video === false ? undefined : nest?.clip;
     const keyFrame = imageRef(e.key_frame);
-    const thumbnail = [nest?.thumbnail, keyFrame].filter((m): m is MediaRef => !!m);
+    const number = e.key_frame_number;
+    const total = e.frame_count;
+    const selectedFrame =
+      keyFrame &&
+      number &&
+      total &&
+      Number.isInteger(number) &&
+      Number.isInteger(total) &&
+      number > 0 &&
+      number <= total &&
+      total > 1
+        ? { number, total, image: keyFrame }
+        : undefined;
+    const thumbnail = (
+      selectedFrame ? [keyFrame, nest?.thumbnail] : [nest?.thumbnail, keyFrame]
+    ).filter((m): m is MediaRef => !!m);
 
     // Without AI text (the AI didn't answer) the row still says what and where.
     const subject = e.labels?.find((l) => categoryFromLabel(l)) ?? category;
@@ -91,6 +108,15 @@ export function eventReelToEvents(raw: EventReelRecord[], ctx: EventReelMapConte
       clip,
       nestToken: e.nest?.event_token ?? undefined,
       labels: e.labels?.length ? [...e.labels] : undefined,
+      analysis:
+        e.analysis === "ok" || e.analysis === "failed" || e.analysis === "none"
+          ? e.analysis
+          : undefined,
+      origin:
+        e.source === "trigger" || e.source === "service" || e.source === "nest"
+          ? e.source
+          : undefined,
+      selectedFrame,
       raw: e,
     });
   }
@@ -110,31 +136,45 @@ const MAX_LIMIT = 5000;
 const isNotLoaded = (err: unknown) =>
   typeof err === "object" && err !== null && (err as { code?: unknown }).code === "not_loaded";
 
+/** The same permission-filtered list backs both the timeline and on-demand search. */
+async function listEvents(ctx: ProviderContext, range: TimeRange, limit: number) {
+  const res = await ctx.hass.callWS<ListResult>({
+    type: "event_reel/events/list",
+    start_time: isoOf(range.start),
+    end_time: isoOf(range.end),
+    limit,
+  });
+  const records = res.events ?? [];
+  return {
+    limited: records.length >= limit,
+    events: eventReelToEvents(records, {
+      cameras: ctx.cameras,
+      nest: ctx.config.nest.enabled,
+      localize: ctx.localize,
+      friendlyName: (id) => ctx.hass.states[id]?.attributes.friendly_name,
+    }),
+  };
+}
+
+export function fetchArchive(ctx: ProviderContext, days: number) {
+  return listEvents(ctx, { start: ctx.now - days * 86400, end: ctx.now }, MAX_LIMIT);
+}
+
 export function createEventReelProvider(): Provider {
   return {
     type: "event_reel",
 
     async fetch(range: TimeRange, ctx: ProviderContext): Promise<ReelEvent[]> {
-      let res: ListResult;
+      // More than max_events: the cap applies after the card's filters (§5.1).
+      const limit = ctx.archiveLookup
+        ? MAX_LIMIT
+        : Math.min(MAX_LIMIT, Math.max(500, Math.round(ctx.config.maxEvents * 2)));
       try {
-        res = await ctx.hass.callWS<ListResult>({
-          type: "event_reel/events/list",
-          start_time: isoOf(range.start),
-          end_time: isoOf(range.end),
-          // More than max_events: the cap applies after the card's filters (§5.1).
-          limit: Math.min(MAX_LIMIT, Math.max(500, Math.round(ctx.config.maxEvents * 2))),
-        });
+        return (await listEvents(ctx, range, limit)).events;
       } catch (err) {
-        // Skipped quietly unless the user asked for Event Reel.
         if (isNotLoaded(err) && !ctx.config.event_reel.explicit) return [];
         throw err;
       }
-      return eventReelToEvents(res.events ?? [], {
-        cameras: ctx.cameras,
-        nest: ctx.config.nest.enabled,
-        localize: ctx.localize,
-        friendlyName: (id) => ctx.hass.states[id]?.attributes.friendly_name,
-      });
     },
 
     subscribe(ctx: ProviderContext, onChange: () => void): () => void {

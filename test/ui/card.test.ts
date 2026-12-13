@@ -983,3 +983,81 @@ describe("dashboard presets", () => {
     }
   });
 });
+
+describe("Event Reel history", () => {
+  test("a late reply cannot replace a newer period, and a failed search can retry", async () => {
+    const m = await mount({ ai: "event_reel", config: { search: true } });
+    await loaded(m);
+    const hass = must(m.card.hass);
+    const original = hass.callWS.bind(hass);
+    let calls = 0;
+    let finish!: (answer: unknown) => void;
+    const late = new Promise<unknown>((resolve) => {
+      finish = resolve;
+    });
+    hass.callWS = async <T>(msg: Record<string, unknown>): Promise<T> => {
+      if (msg.type === "event_reel/events/list" && msg.limit === 5000) {
+        calls++;
+        if (calls === 1) return (await late) as T;
+        if (calls === 2) throw new Error("offline");
+      }
+      return original<T>(msg);
+    };
+    await userEvent.click(must(root(m).querySelector<HTMLElement>(".search-toggle")));
+    const range = must(root(m).querySelector<HTMLSelectElement>(".archive select"));
+    range.value = "14";
+    range.dispatchEvent(new Event("change"));
+    await until(() => !!root(m).querySelector(".archive .linkish"));
+    finish({ events: [] });
+    await sleep(0);
+    expect(root(m).querySelector(".archive-info")?.textContent).toContain("Could not load");
+    await userEvent.click(must(root(m).querySelector<HTMLElement>(".archive .linkish")));
+    await until(() => !!root(m).querySelector(".archive-result"));
+    await userEvent.fill(must(root(m).querySelector<HTMLInputElement>(".archive input")), "nope");
+    expect(root(m).querySelectorAll(".archive-result")).toHaveLength(0);
+    expect(calls).toBe(3);
+    await userEvent.keyboard("{Escape}");
+    expect(root(m).querySelector(".archive")).toBeNull();
+    expect(root(m).activeElement).toBe(root(m).querySelector(".search-toggle"));
+  });
+  test("finds an older event, changes day and opens the matching detail", async () => {
+    const m = await mount({ ai: "event_reel", config: { search: true } });
+    await loaded(m);
+    m.data.eventReel.push({
+      id: "older",
+      start: "2026-10-05T08:00:00+02:00",
+      title: "Green parcel",
+      description: "Driver walks away.",
+      category: "package",
+      source: "trigger",
+      analysis: "ok",
+      camera: "camera.entrance",
+      key_frame: "/example.jpg",
+      key_frame_number: 1,
+      frame_count: 3,
+    });
+    await userEvent.click(must(root(m).querySelector<HTMLElement>(".search-toggle")));
+    const input = must(root(m).querySelector<HTMLInputElement>(".archive input"));
+    expect(root(m).activeElement).toBe(input);
+    await userEvent.fill(input, "DRIVER parcel");
+    await until(() => root(m).querySelectorAll(".archive-result").length === 1);
+    const select = must(root(m).querySelector<HTMLSelectElement>(".archive select"));
+    select.value = "1";
+    select.dispatchEvent(new Event("change"));
+    await until(() => root(m).querySelector(".archive-info")?.textContent.includes("· 0") ?? false);
+    select.value = "7";
+    select.dispatchEvent(new Event("change"));
+    await until(() => !!root(m).querySelector(".archive-result"));
+    await userEvent.click(must(root(m).querySelector<HTMLElement>(".archive-result")));
+    await until(() => !!root(m).querySelector(".detail"));
+    expect(root(m).querySelector(".archive")).toBeNull();
+    expect(root(m).querySelector(".detail")?.textContent).toContain("AI chose frame 1 of 3");
+    expect(root(m).querySelector(".detail")?.textContent).toContain("Driver walks away.");
+    expect(root(m).querySelector(".daylabel")?.textContent).toContain("5");
+  });
+  test("hides the search action without the integration", async () => {
+    const m = await mount({ config: { search: true } });
+    await loaded(m);
+    expect(root(m).querySelector(".search-toggle")).toBeNull();
+  });
+});

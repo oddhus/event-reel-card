@@ -21,6 +21,11 @@ export function renderDetail(view: CardView, e: ReelEvent) {
   const fromAi = media.length < e.sources.length;
   const chips = [
     ...labels,
+    ...(e.origin ? [t(`archive.origin.${e.origin}`)] : []),
+    ...(e.analysis ? [t(`archive.analysis.${e.analysis}`)] : []),
+    ...(e.selectedFrame
+      ? [t("archive.frame", { number: e.selectedFrame.number, total: e.selectedFrame.total })]
+      : []),
     ...(fromAi && media.length
       ? [`${t("sources.ai")} + ${media.map((s) => t(`provider.${s}`)).join(" + ")}`]
       : []),

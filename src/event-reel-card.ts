@@ -39,7 +39,14 @@ import {
   nestEntitiesSignature,
   nestEventsChanged,
 } from "./providers/nest";
-import { createEventReelProvider, latestEventReelBefore } from "./providers/eventreel";
+import { archiveRows, emptyArchiveFilter } from "./core/archive";
+import { renderArchive } from "./ui/archive";
+import type { ArchiveState, ArchiveControls } from "./ui/archive";
+import {
+  createEventReelProvider,
+  latestEventReelBefore,
+  fetchArchive,
+} from "./providers/eventreel";
 import {
   frigateProvider,
   latestReviewBefore,
@@ -109,6 +116,7 @@ const sameChange = (a: ReelEvent, b: ReelEvent) =>
 
 export class EventReelCard extends LitElement {
   static override properties = {
+    _archive: { state: true },
     _items: { state: true },
     _openId: { state: true },
     _openGroups: { state: true },
@@ -124,6 +132,10 @@ export class EventReelCard extends LitElement {
     _stripCursor: { state: true },
   };
 
+  declare _archive?: ArchiveState;
+  private _archiveToken = 0;
+  private _archiveTimer?: number;
+  private _archiveTarget?: string;
   declare _items: TimelineItem[];
   declare _openId?: string;
   declare _openGroups: Set<string>;
@@ -243,6 +255,7 @@ export class EventReelCard extends LitElement {
     const prev = this._config;
     const next = normalizeConfig(config);
     this._config = next;
+    if (!next.search || !next.dayNavigation || !next.event_reel.enabled) this._closeArchive();
     this._updateLanguage();
     if (
       !prev ||
@@ -308,6 +321,7 @@ export class EventReelCard extends LitElement {
       const gone = before.filter((type) => !after.includes(type));
       // "Loading…" until a new source answers, rather than "No events" on an empty list.
       for (const type of appeared) this._appearing.add(type);
+      if (gone.includes("event_reel")) this._closeArchive();
       for (const type of gone) this._appearing.delete(type); // skipped: no answer comes
       if (appeared.length || gone.length) this._refresh([...appeared, ...gone]);
       // Cameras added or removed while Frigate stays: fetch again, once they settle.
@@ -429,6 +443,8 @@ export class EventReelCard extends LitElement {
   }
 
   private _stop() {
+    this._closeArchive();
+    this._archiveTarget = undefined;
     this._started = false;
     this._loader.reset(); // answers to requests made before this are dropped
     window.clearTimeout(this._firstPaintTimer);
@@ -505,6 +521,7 @@ export class EventReelCard extends LitElement {
     if (!this._cameras) this._buildRegistry();
     return {
       hass: this._hass!,
+      archiveLookup: !!this._archiveTarget,
       config: this._config!,
       cameras: this._cameras!,
       localize: this._localize,
@@ -772,9 +789,10 @@ export class EventReelCard extends LitElement {
   }
 
   /** Shows a calendar day (YYYY-MM-DD), or the configured range up to now when undefined. */
-  private _showDay(day: string | undefined) {
+  private _showDay(day: string | undefined, archiveTarget?: string) {
     if (day === this._day) return;
     this._setDay(day);
+    this._archiveTarget = archiveTarget;
     if (!this._started) return;
     this._newView();
     this._refresh();
@@ -782,6 +800,7 @@ export class EventReelCard extends LitElement {
 
   /** Switches the day in view and clears what was shown for the previous one. */
   private _setDay(day: string | undefined) {
+    this._archiveTarget = undefined;
     this._day = day;
     this._results.clear();
     this._items = [];
@@ -930,6 +949,89 @@ export class EventReelCard extends LitElement {
     this._lastEarlier = times.length ? Math.max(...times) : undefined;
   }
 
+  private _closeArchive() {
+    window.clearTimeout(this._archiveTimer);
+    this._archiveToken++;
+    this._archive = undefined;
+  }
+
+  private async _loadArchive(days: number) {
+    const token = ++this._archiveToken;
+    const filter = this._archive?.filter ?? emptyArchiveFilter();
+    window.clearTimeout(this._archiveTimer);
+    this._archiveTimer = window.setTimeout(() => {
+      if (token !== this._archiveToken || !this._archive) return;
+      this._archiveToken++;
+      this._archive = { ...this._archive, status: "error" };
+    }, FETCH_TIMEOUT * 1000);
+    this._archive = { status: "loading", filter, days, rows: [], limited: false, count: 25 };
+    try {
+      const { events, limited } = await fetchArchive(this._ctx(), days);
+      if (token !== this._archiveToken || !this._archive) return;
+      this._archive = {
+        ...this._archive,
+        status: "ready",
+        limited,
+        rows: archiveRows(events, (e) => this._cameraName(e), this._localize),
+      };
+    } catch {
+      if (token === this._archiveToken && this._archive)
+        this._archive = { ...this._archive, status: "error" };
+    } finally {
+      if (token === this._archiveToken) window.clearTimeout(this._archiveTimer);
+    }
+  }
+
+  private _archiveControls(): ArchiveControls | undefined {
+    if (
+      !this._config?.search ||
+      !this._config.dayNavigation ||
+      this._status("event_reel") !== "active"
+    )
+      return undefined;
+    return {
+      state: this._archive,
+      toggle: () => {
+        const closing = !!this._archive;
+        if (closing) this._closeArchive();
+        else void this._loadArchive(7);
+        void this.updateComplete.then(() =>
+          this.renderRoot
+            .querySelector<HTMLElement>(closing ? ".search-toggle" : ".archive input")
+            ?.focus(),
+        );
+      },
+      load: (days) => {
+        void this._loadArchive(days);
+      },
+      filter: (change) => {
+        if (this._archive)
+          this._archive = {
+            ...this._archive,
+            filter: { ...this._archive.filter, ...change },
+            count: 25,
+          };
+      },
+      more: () => {
+        if (this._archive) this._archive = { ...this._archive, count: this._archive.count + 25 };
+      },
+      open: (event) => {
+        this._closeArchive();
+        const range = computeRange(this._config!.range, clock.now(), this._tz());
+        const day = event.start >= range.start ? undefined : dayKey(event.start, this._tz());
+        this._notice = undefined;
+        this._linkSince = performance.now();
+        if (day !== this._day) {
+          this._showDay(day, event.id);
+          return;
+        }
+        this._archiveTarget = event.id;
+        this._resolveDeepLink();
+        if (this._archiveTarget) this._refresh(["event_reel"]);
+      },
+    };
+  }
+
   // ----- deep links -----
 
   private _readDeepLink = () => {
@@ -940,6 +1042,8 @@ export class EventReelCard extends LitElement {
       return;
     }
     if (id === this._handledLink) return;
+    this._closeArchive();
+    this._archiveTarget = undefined;
     if (id !== this._pendingLink) this._linkSince = performance.now();
     this._pendingLink = id;
     this._notice = undefined;
@@ -970,20 +1074,21 @@ export class EventReelCard extends LitElement {
 
   /** Opens the linked event once it is loaded; gives up after a full refresh without it. */
   private _resolveDeepLink(final = false) {
-    const id = this._pendingLink;
+    const id = this._archiveTarget ?? this._pendingLink;
     if (!id || !this._loaded) return;
     const target = findEvent(this._items.flatMap(allItemEvents), id);
+    if (!target && !final) return;
+    const fromArchive = !!this._archiveTarget;
+    if (fromArchive) this._archiveTarget = undefined;
+    else {
+      this._pendingLink = undefined;
+      this._clearLinkFromUrl();
+    }
     if (!target) {
-      if (final) {
-        this._pendingLink = undefined;
-        this._notice = this._localize("deeplink.not_found");
-        this._clearLinkFromUrl();
-      }
+      this._notice = this._localize("deeplink.not_found");
       return;
     }
-    this._pendingLink = undefined;
     this._notice = undefined;
-    this._clearLinkFromUrl();
     this._filter = { categories: new Set() };
     this._reach = target.id;
     // A new link replaces the previous one, which must not pull the view any more.
@@ -1011,7 +1116,7 @@ export class EventReelCard extends LitElement {
     // A lone change that may still move onto its camera row when the camera loads.
     if (target.nearCamera) this._linkedEvent = target.id;
     if (container) this._openGroups = new Set([...this._openGroups, container.id]);
-    void this._scrollTo(target.id, "smooth");
+    void this._scrollTo(target.id, "smooth", fromArchive);
   }
 
   /**
@@ -1117,12 +1222,13 @@ export class EventReelCard extends LitElement {
 
   // ----- interaction -----
 
-  private async _scrollTo(id: string, behavior: ScrollBehavior) {
+  private async _scrollTo(id: string, behavior: ScrollBehavior, focus = false) {
     await this.updateComplete;
     const row = this.renderRoot.querySelector<HTMLElement>(
       `button.row[data-id="${CSS.escape(id)}"]`,
     );
     if (!row) return;
+    if (focus) row.focus({ preventScroll: true });
     const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     row.scrollIntoView({ block: "center", behavior: reduced ? "auto" : behavior });
     this._highlight = id;
@@ -1299,6 +1405,7 @@ export class EventReelCard extends LitElement {
   private _view(): CardView {
     return {
       t: this._localize,
+      archive: this._archiveControls(),
       config: this._config!,
       resolver: this._resolver,
       timeOpts: this._timeOpts(),
@@ -1461,7 +1568,7 @@ export class EventReelCard extends LitElement {
       (this._items.length > 0 || this._bands.some((b) => b.intervals.length) || picks);
     return html`
       <ha-card .header=${this._config.title || undefined}>
-        ${renderDayNav(view)} ${renderWarnings(view)}
+        ${renderDayNav(view)} ${renderArchive(view)} ${renderWarnings(view)}
         ${
           this._notice
             ? html`<div class="notice" role="status">

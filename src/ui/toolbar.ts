@@ -31,6 +31,19 @@ export function renderDayNav(view: CardView) {
   return html`<div class="daynav" role="group" aria-label=${t("nav.label")}>
     <span class="daylabel" aria-live="polite">${label}</span>
     ${
+      view.archive
+        ? html`<button
+            class="navbtn search-toggle"
+            aria-label=${t("archive.title")}
+            title=${t("archive.title")}
+            aria-expanded=${view.archive.state ? "true" : "false"}
+            @click=${() => view.archive?.toggle()}
+          >
+            <ha-icon icon=${view.archive.state ? "mdi:close" : "mdi:magnify"}></ha-icon>
+          </button>`
+        : nothing
+    }
+    ${
       day
         ? html`<button class="linkish today" @click=${() => view.navTo(undefined)}>
             ${t("nav.today")}

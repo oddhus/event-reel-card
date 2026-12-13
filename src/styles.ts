@@ -72,6 +72,67 @@ export const styles = css`
     --mdc-icon-size: 14px;
   }
 
+  .archive {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--divider-color);
+  }
+  .archive-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .archive-fields input,
+  .archive-fields select {
+    flex: 1 1 9em;
+    min-width: 0;
+    border: 1px solid var(--divider-color);
+    border-radius: 8px;
+    padding: 8px;
+    color: var(--primary-text-color);
+    background: var(--card-background-color);
+    font: inherit;
+    font-size: 0.9em;
+  }
+  .archive-fields input {
+    flex-basis: 100%;
+  }
+  .archive-info,
+  .archive-result span {
+    color: var(--secondary-text-color);
+    font-size: 0.88em;
+    overflow-wrap: anywhere;
+  }
+  .archive-info {
+    padding: 10px 0 4px;
+  }
+  .archive-results {
+    max-height: min(44vh, 420px);
+    overflow-y: auto;
+  }
+  .archive-result {
+    display: grid;
+    width: 100%;
+    gap: 3px;
+    padding: 10px 6px;
+    background: transparent;
+    font: inherit;
+    color: var(--primary-text-color);
+    border: 0;
+    border-top: 1px solid var(--divider-color);
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .archive-result:hover {
+    background: var(--secondary-background-color);
+  }
+  .archive :focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+  }
+  .search-toggle[aria-expanded="true"] {
+    color: var(--primary-color);
+  }
   .daynav {
     display: flex;
     align-items: center;

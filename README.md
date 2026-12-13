@@ -181,6 +181,7 @@ cameras:
 | `entities` | none | Entities whose state changes appear. An item is an entity id or an object with `entity`, `name`, `icon`, `category`, `states` (labels per state), `only_states`, `actor_attribute` and `camera`. See [Doors next to a camera](#doors-next-to-a-camera). |
 | `llmvision` | auto | `true`, `false`, or an object with `non_camera` (default `true`), `categories` and `enabled`. |
 | `frigate` | auto | `true`, `false`, or an object with `cameras` (`auto` or a list), `severity` (default `[alert, detection]`), `show_unmatched` (default `true`), `hide_unconfirmed` (default `false`), `clip_padding` (default `[10, 20]` seconds: the clip around a review, and the clip and preview around an AI event without one) and `enabled`. |
+| `search` | `false` | Show a search button in the day navigation bar when Event Reel is available. See [Search history](#search-history). |
 | `event_reel` | auto | `true` or `false`: AI descriptions from the Event Reel integration. |
 | `nest` | auto | `true`, `false`, or an object with `events` (default `false`) and `enabled`. Used for doorbell clips; `events: true` also shows the Nest cameras' events as rows. See [Nest events](#nest-events). |
 | `camera_aliases` | none | Maps another camera entity (or an LLM Vision camera name) to a canonical camera, e.g. a Reolink entity to the Frigate camera of the same device. Applies to Event Reel events too. |
@@ -192,6 +193,26 @@ cameras:
 
 `enabled: false` inside a provider object switches it off but keeps its options; the visual
 editor writes that.
+
+### Search history
+
+Enable **Search Event Reel history** under Sources in the visual editor, or set
+`search: true` with day navigation on. Open the magnifying glass to search the last
+24 hours, 7, 14 or 30 days of events stored by the Event Reel integration. The default
+is 7 days. The results exclude events available only from other providers.
+
+Search matches all words, ignoring case, across titles, descriptions, camera names,
+categories and labels. Narrow the results by camera, category, analysis outcome or source.
+The search filters are independent of the timeline chips. Selecting a result clears those
+chips and opens its timeline row, including any matching clip.
+
+Each period loads at most 5,000 of the newest events you can read, subject to retention.
+The card indicates when it reaches that limit. Typing filters the results locally. Close
+and reopen search to refresh them. The card makes no history search request when closed.
+
+In event details, Event Reel rows show their source and analysis outcome when provided.
+An AI-selected key frame takes priority among stills, including on merged camera rows.
+Animated previews and clip playback keep their usual behavior.
 
 ### A card for the entrance
 

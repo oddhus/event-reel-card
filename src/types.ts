@@ -52,6 +52,10 @@ export type ReelEvent = {
   /** For state changes: the localized new state, shown after the title. */
   stateLabel?: string;
   description?: string;
+  /** Origin and outcome of the Event Reel description, retained through media merges. */
+  analysis?: "ok" | "failed" | "none";
+  origin?: "nest" | "trigger" | "service";
+  selectedFrame?: { number: number; total: number; image: MediaRef };
   /** More AI descriptions merged into the same media event. */
   extra?: ExtraText[];
   category: Category;
@@ -102,6 +106,8 @@ export type TimeRange = {
 export type Localize = (key: string, params?: Record<string, string | number>) => string;
 
 export type ProviderContext = {
+  /** Open a search result that may be past the normal fetch limit. */
+  archiveLookup?: boolean;
   hass: HomeAssistant;
   config: NormalizedConfig;
   cameras: CameraRegistry;

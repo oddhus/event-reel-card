@@ -118,6 +118,7 @@ export type CardConfig = {
   day_strip?: boolean;
   /** Buttons for the previous and next day (default true). */
   day_navigation?: boolean;
+  search?: boolean;
   /** Periods shaded on the strip and marked on rows, such as away mode or night. */
   context?: (string | ContextConfig)[];
   /** Who was home at each row, and a flag when nobody was: `true` for every person. */
@@ -146,6 +147,7 @@ export type NormalizedConfig = {
   filters: boolean;
   dayStrip: boolean;
   dayNavigation: boolean;
+  search: boolean;
   context: NormalizedContext[];
   /** Undefined when presence is off (the default). */
   presence?: NormalizedPresence;
@@ -256,6 +258,7 @@ export function normalizeConfig(config: CardConfig): NormalizedConfig {
     filters: config.filters !== false,
     dayStrip: config.day_strip !== false,
     dayNavigation: config.day_navigation !== false,
+    search: config.search === true,
     context,
     presence: normalizePresence(config.presence),
   };

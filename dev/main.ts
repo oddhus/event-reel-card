@@ -6,6 +6,7 @@ import { mountCard, parseSlow } from "./mount";
 //   ?live=1                          real Frigate reviews and media through the Vite proxy (FRIGATE_URL)
 //   ?frigate_version=5.15.7          the Frigate integration version the mock reports (default 5.16.0)
 //   ?density=comfortable             row density
+//   ?search=1                       search stored events (with ?ai=event_reel or both)
 //   ?ai=event_reel                   AI text from the Event Reel integration instead of LLM
 //                                    Vision (?ai=both: both, the same moments described twice)
 //   ?slow=frigate:5,llmvision:hang   delay a source by seconds, or never answer
@@ -26,6 +27,7 @@ const lang = document.getElementById("lang") as HTMLSelectElement;
 
 const config: Partial<CardConfig> = {
   density: (params.get("density") as "compact" | "comfortable") ?? "compact",
+  ...(params.get("search") === "1" ? { search: true } : {}),
   ...(params.get("max") ? { max_events: Number(params.get("max")) } : {}),
   ...(params.get("context") === "0" ? { context: undefined } : {}),
   ...(params.get("filters") === "0" ? { filters: false } : {}),

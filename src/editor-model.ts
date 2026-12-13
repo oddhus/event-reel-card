@@ -29,6 +29,7 @@ export type EditorForm = {
   filters: boolean;
   day_strip: boolean;
   day_navigation: boolean;
+  search: boolean;
   presence: boolean;
   event_reel_enabled: boolean;
   llmvision_enabled: boolean;
@@ -66,6 +67,7 @@ export function configToForm(config: CardConfig): EditorForm {
     filters: n.filters,
     day_strip: n.dayStrip,
     day_navigation: n.dayNavigation,
+    search: n.search,
     presence: n.presence !== undefined,
     event_reel_enabled: n.event_reel.enabled,
     llmvision_enabled: n.llmvision.enabled,
@@ -182,6 +184,7 @@ export function formToConfig(
   setOrDrop(out, orig, "language", form.language || "auto", "auto");
   setOrDrop(out, orig, "filters", form.filters ?? true, true);
   setOrDrop(out, orig, "day_strip", form.day_strip ?? true, true);
+  setOrDrop(out, orig, "search", form.search ?? false, false);
   setOrDrop(out, orig, "day_navigation", form.day_navigation ?? true, true);
   // On keeps a list of people written in YAML, also one switched off and on again in this
   // editor; off removes the key, the default.
