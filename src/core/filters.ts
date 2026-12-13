@@ -23,8 +23,8 @@ export const CATEGORY_ORDER: Category[] = [
 export type FilterState = {
   /** Empty = all categories. */
   categories: Set<Category>;
-  /** A camera key from `mediaKey`; undefined = all. */
-  camera?: string;
+  /** Empty or absent means all cameras. */
+  cameras?: string[];
   /** Context band entities (§5.6); empty or undefined = no band filter. */
   bands?: Set<string>;
   /** Only Frigate reviews nobody has marked reviewed yet. */
@@ -239,13 +239,16 @@ export function applyFilters(
   state: FilterState,
   hit?: EventTest,
 ): TimelineItem[] {
-  if (!state.categories.size && !state.camera && !hit) return items;
+  if (!state.categories.size && !state.cameras?.length && !hit) return items;
   const kept = items.filter((item) => {
     if (state.categories.size) {
       const cats = itemCategories(item);
       if (![...state.categories].some((c) => cats.has(c))) return false;
     }
-    if (state.camera && !itemCameras(item).has(state.camera)) return false;
+    if (state.cameras?.length) {
+      const keys = itemCameras(item);
+      if (!state.cameras.some((key) => keys.has(key))) return false;
+    }
     return true;
   });
   if (!hit) return kept;

@@ -147,6 +147,24 @@ describe("eventReelToEvents", () => {
     expect(ring.title).toBe("Det ringte på ved Doorbell");
   });
 
+  it("names Event Reel's own labels and categories in Norwegian", () => {
+    const [motion, vehicle] = eventReelToEvents(
+      [
+        { id: "m", start: "2026-10-08T10:00:00Z", camera: "camera.entrance", category: "motion" },
+        {
+          id: "v",
+          start: "2026-10-08T09:00:00Z",
+          camera: "camera.entrance",
+          category: "vehicle",
+          labels: ["sound", "vehicle"],
+        },
+      ],
+      ctx({ localize: getLocalize("nb") }),
+    );
+    expect(motion.title).toBe("Bevegelse ved Entrance");
+    expect(vehicle.title).toBe("Kjøretøy ved Entrance");
+  });
+
   it("skips events without an id or a readable start, and maps unknown categories", () => {
     const events = eventReelToEvents(
       [

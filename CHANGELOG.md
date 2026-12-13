@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The project uses
 
 ## Unreleased
 
+### Added
+
+- Start a card on selected cameras, categories or unreviewed Frigate events.
+- Choose thumbnail size, description lines, camera labels, relative times and list height.
+  The editor also exposes refresh, event limits, grouping and merge timing.
+
+### Fixed
+
+- Event Reel's `vehicle`, `animal`, `sound` and `motion` labels are named in Norwegian too,
+  in the detail view and in the title of an event the AI didn't describe.
+
 ## [0.8.0] - 2026-12-08
 
 ### Added

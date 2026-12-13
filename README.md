@@ -167,7 +167,15 @@ cameras:
 | `language` | `auto` | `auto` (your HA language), `en` or `nb`. |
 | `max_events` | `200` | Most events to show, counted after the filters. A note under the list says how many older ones are hidden. |
 | `refresh_interval` | `60` | Seconds between refreshes while the card is visible. |
-| `filters` | `true` | Show the category chips, the camera menu, the context band chips, and the "Unreviewed" and "Nobody home" chips (the latter with `presence` on). |
+| `filters` | `true` | Show the category chips, the camera menu, the context band chips, and the "Unreviewed" and "Nobody home" chips (the latter with `presence` on). Starting filters still apply when hidden. |
+| `default_filters.cameras` | all | List of camera entity IDs. Use the canonical camera when you have aliases. |
+| `default_filters.categories` | all | List of categories, such as `[person, doorbell, package]`. |
+| `default_filters.unreviewed` | `false` | Start with only Frigate events that can be marked reviewed. |
+| `layout.thumbnail_size` | `auto` | Follow density, or choose `small` or `large`. |
+| `layout.description_lines` | from density | 0–10 lines in collapsed rows. Compact defaults to 0 and comfortable to 2. |
+| `layout.show_camera_name` | `true` | Show the camera in row metadata. Titles are unchanged. |
+| `layout.show_relative_time` | `false` | Add the age of an event to row metadata. |
+| `layout.max_height` | none | Limit the scrolling list to this many pixels (minimum 120). The toolbar stays outside the list. |
 | `day_strip` | `true` | Show the 24-hour strip. |
 | `day_navigation` | `true` | Show the ‹ › buttons for earlier days. A past day runs from midnight to midnight. How far back it finds events depends on how long each source keeps them; the recorder keeps 10 days by default. |
 | `entities` | none | Entities whose state changes appear. An item is an entity id or an object with `entity`, `name`, `icon`, `category`, `states` (labels per state), `only_states`, `actor_attribute` and `camera`. See [Doors next to a camera](#doors-next-to-a-camera). |
@@ -184,6 +192,27 @@ cameras:
 
 `enabled: false` inside a provider object switches it off but keeps its options; the visual
 editor writes that.
+
+### A card for the entrance
+
+```yaml
+type: custom:event-reel-card
+title: Entrance
+default_filters:
+  cameras: [camera.entrance]
+  categories: [person, doorbell, package]
+layout:
+  thumbnail_size: large
+  description_lines: 3
+  show_camera_name: false
+  show_relative_time: true
+  max_height: 600
+```
+
+The visual editor includes **Row layout**, **Starting filters** and **Limits and timing**.
+Changes to filters on the dashboard last until you reload the card. A direct event link
+clears them to show its target. Filters control display only. Category chips keep a matching
+group together. **Unreviewed** narrows it to individual matching Frigate reviews.
 
 ### Context bands
 

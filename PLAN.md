@@ -633,6 +633,13 @@ configured differently.
 
 ## 4. Configuration
 
+Dashboard presets (unreleased). `default_filters` initializes the existing chip state and
+camera menu. The preset can include multiple canonical cameras. Changing a layout setting
+preserves the current selection. Deep links can clear filters to reveal their targets.
+A preset with hidden controls and no matches shows an empty state. List height includes
+padding and excludes the toolbar. Explicit thumbnail sizes override density on phones too.
+The editor preserves omitted layout fields when unrelated settings change.
+
 Use **top-level provider keys** (easier for the GUI editor and for people) and normalize
 them into provider configs internally. `true` means "on, with auto-discovery".
 

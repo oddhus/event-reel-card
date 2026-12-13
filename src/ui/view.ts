@@ -18,6 +18,7 @@ export type CardView = {
   config: NormalizedConfig;
   resolver: MediaResolver;
   timeOpts: TimeFormatOptions;
+  relativeTime?: Intl.RelativeTimeFormat;
   tz: string;
   /** The card's clock (epoch seconds), which the dev harness can pin. */
   now: () => number;

@@ -2,6 +2,7 @@
 // doesn't show survive edits. Everything else stays YAML.
 
 import { LitElement, css, html, nothing } from "lit";
+import { CATEGORY_ORDER } from "./core/filters";
 import type { CardConfig } from "./config";
 import { configToForm, formToConfig } from "./editor-model";
 import type { EditorForm } from "./editor-model";
@@ -68,6 +69,17 @@ export class EventReelCardEditor extends LitElement {
 
   private schema() {
     const t = this.t;
+    const numeric = (name: string, min: number, max?: number) => ({
+      name,
+      selector: { number: { mode: "box", min, step: 1, ...(max ? { max } : {}) } },
+    });
+    const section = (key: string, schema: unknown[]) => ({
+      type: "expandable",
+      name: "",
+      flatten: true,
+      title: t(`editor.${key}`),
+      schema,
+    });
     return [
       { name: "title", selector: { text: {} } },
       {
@@ -127,6 +139,42 @@ export class EventReelCardEditor extends LitElement {
           { name: "presence", selector: { boolean: {} } },
         ],
       },
+      section("layout", [
+        {
+          name: "thumbnail_size",
+          selector: select(
+            ["auto", "small", "large"].map((value) => ({
+              value,
+              label: t(`editor.thumb_${value}`),
+            })),
+          ),
+        },
+        numeric("description_lines", 0, 10),
+        numeric("max_height", 120),
+        { name: "show_camera_name", selector: { boolean: {} } },
+        { name: "show_relative_time", selector: { boolean: {} } },
+      ]),
+      section("default_filters", [
+        { name: "default_cameras", selector: { entity: { domain: "camera", multiple: true } } },
+        {
+          name: "default_categories",
+          selector: {
+            select: {
+              multiple: true,
+              mode: "dropdown",
+              options: CATEGORY_ORDER.map((value) => ({ value, label: t(`category.${value}`) })),
+            },
+          },
+        },
+        { name: "unreviewed", selector: { boolean: {} } },
+      ]),
+      section("advanced", [
+        numeric("max_events", 1),
+        numeric("refresh_interval", 10),
+        numeric("grouping_window", 0),
+        numeric("merge_before", 0),
+        numeric("merge_after", 0),
+      ]),
       {
         type: "expandable",
         name: "",

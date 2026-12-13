@@ -27,7 +27,7 @@ function metaParts(view: CardView, e: ReelEvent): string[] {
   const t = view.t;
   const parts: string[] = [];
   const cam = view.cameraName(e);
-  if (cam) parts.push(cam);
+  if (view.config.layout.show_camera_name && cam) parts.push(cam);
   if (e.end !== undefined && e.end > e.start && (e.camera || e.frigate)) {
     parts.push(formatDuration(e.end - e.start, t));
   } else if (e.frigate?.reviewId && e.end === undefined) {
@@ -112,6 +112,20 @@ function presenceCell(view: CardView, events: ReelEvent[]) {
   >`;
 }
 
+function rowMeta(view: CardView, start: number, parts: string[]): string {
+  if (view.relativeTime) {
+    const age = Math.max(0, view.now() - start);
+    const [unit, seconds] =
+      age >= 86400
+        ? (["day", 86400] as const)
+        : age >= 3600
+          ? (["hour", 3600] as const)
+          : (["minute", 60] as const);
+    parts.unshift(view.relativeTime.format(-Math.floor(age / seconds), unit));
+  }
+  return parts.join(" · ");
+}
+
 function eventRow(
   view: CardView,
   e: ReelEvent,
@@ -138,8 +152,8 @@ function eventRow(
   const threatBadge = threat
     ? html`<span class="badge threat-${threat}">${t(`threat.${threat}`)}</span>`
     : nothing;
-  const meta = (opts.meta ?? metaParts(view, e)).join(" · ");
-  const comfortable = view.config.density === "comfortable";
+  const parts = opts.meta ?? metaParts(view, e);
+  const meta = rowMeta(view, opts.time ?? e.start, parts);
   const onClick = opts.groupId ? () => view.toggleGroup(opts.groupId!) : () => view.toggle(e.id);
   const expanded = opts.groupId ? view.openGroups.has(opts.groupId) : open;
   const band = bandMark(view, opts.times ?? [e.start]);
@@ -163,7 +177,7 @@ function eventRow(
           }</span
         >
         ${opts.attached ? attachedLine(opts.attached) : nothing}
-        ${comfortable && e.description ? html`<span class="desc">${e.description}</span>` : nothing}
+        ${view.config.layout.description_lines > 0 && e.description ? html`<span class="desc">${e.description}</span>` : nothing}
         ${meta || threat ? html`<span class="sub">${threatBadge}${meta}</span>` : nothing}
         ${band.text}
       </span>
@@ -233,6 +247,9 @@ function renderItem(view: CardView, item: TimelineItem): TemplateResult {
     const last = item.events[item.events.length - 1];
     const open = view.openGroups.has(item.id);
     const icon = iconFor(last);
+    const meta = rowMeta(view, item.sortTime, [
+      `${time(view, item.start)}–${time(view, item.end)}`,
+    ]);
     const burstBand = bandMark(
       view,
       item.events.map((x) => x.start),
@@ -252,10 +269,10 @@ function renderItem(view: CardView, item: TimelineItem): TemplateResult {
         ></span>
         <span class="main">
           <span class="title">${segmentsText(item.segments)}</span>
-          <span class="sub">${time(view, item.start)}–${time(view, item.end)}</span>
+          <span class="sub">${meta}</span>
           ${burstBand.text}
         </span>
-        <span class="meta">${time(view, item.start)}–${time(view, item.end)}</span>
+        <span class="meta">${meta}</span>
         ${presenceCell(view, item.events)}
         <span class="dot-space"></span>
       </button>
@@ -266,7 +283,7 @@ function renderItem(view: CardView, item: TimelineItem): TemplateResult {
   // Camera group: the newest event stands for the group.
   const newest = item.events[item.events.length - 1];
   const open = view.openGroups.has(item.id);
-  const cam = view.cameraName(newest);
+  const cam = view.config.layout.show_camera_name ? view.cameraName(newest) : undefined;
   const meta = [cam, `${time(view, item.start)}–${time(view, item.end)}`].filter(
     Boolean,
   ) as string[];

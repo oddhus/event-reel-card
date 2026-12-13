@@ -80,16 +80,18 @@ export function renderToolbar(view: CardView, items: TimelineItem[], filtered: T
   const active = view.filter.categories;
   const counts = cfg.filters ? summarize(items) : [];
   // An active chip stays visible (at 0) so it can be switched off.
-  for (const c of active) {
+  for (const c of cfg.filters ? active : []) {
     if (!counts.some((x) => x.category === c)) counts.push({ category: c, count: 0 });
   }
   const cams = cfg.filters ? cameraOptions(items, (key, e) => view.cameraName(e) ?? key) : [];
-  const camera = view.filter.camera;
+  const keys = cfg.filters ? view.filter.cameras : undefined;
+  const camera = keys?.length === 1 ? keys[0] : undefined;
+  const multi = cfg.filters && cfg.defaultFilters.cameras.length > 1;
   if (camera && !cams.some((o) => o.key === camera)) {
     cams.push({ key: camera, name: view.cameraNames.get(camera) ?? camera, count: 0 });
   }
   for (const o of cams) view.cameraNames.set(o.key, o.name);
-  const showCams = cams.length > 1 || !!camera;
+  const showCams = multi || cams.length > 1 || !!camera;
   const picked = view.filter.bands ?? new Set<string>();
   const bandCount = bandCounts(items, view.bands);
   // A band shows when it falls in the view, also with no rows (its color still needs a
@@ -180,17 +182,17 @@ export function renderToolbar(view: CardView, items: TimelineItem[], filtered: T
       showCams
         ? // On a phone the menu is an icon until a camera is picked (CSS), so the chips get
           // the room; the select lies over the icon and opens as usual.
-          html`<span class="camwrap ${camera ? "picked" : ""}"
+          html`<span class="camwrap ${keys?.length ? "picked" : ""}"
             ><ha-icon icon="mdi:cctv" aria-hidden="true"></ha-icon
             ><select
               class="camsel"
               aria-label=${t("filter.camera")}
               title=${t("filter.camera")}
-              .value=${live(camera ?? "")}
               @change=${(ev: Event) => view.setCamera((ev.target as HTMLSelectElement).value)}
             >
-              <option value="">${t("filter.all_cameras")}</option>
-              ${cams.map((o) => html`<option value=${o.key}>${o.name} (${o.count})</option>`)}
+              <option value="" .selected=${live(!keys?.length)}>${t("filter.all_cameras")}</option>
+              ${multi ? html`<option value="defaults" .selected=${live((keys?.length ?? 0) > 1)}>${t("filter.default_cameras")}</option>` : nothing}
+              ${cams.map((o) => html`<option value=${o.key} .selected=${live(camera === o.key)}>${o.name} (${o.count})</option>`)}
             </select></span
           >`
         : nothing

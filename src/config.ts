@@ -1,4 +1,5 @@
 import type { Category } from "./types";
+import { CATEGORY_ORDER } from "./core/filters";
 import { parseRange } from "./core/time";
 import type { RangeSpec } from "./core/time";
 
@@ -76,7 +77,23 @@ export type CameraOverride = {
   name?: string;
 };
 
+type Layout = {
+  thumbnail_size: "auto" | "small" | "large";
+  description_lines: number;
+  show_camera_name: boolean;
+  show_relative_time: boolean;
+  max_height: number;
+};
+
+type DefaultFilters = {
+  cameras: string[];
+  categories: Category[];
+  unreviewed: boolean;
+};
+
 export type CardConfig = {
+  default_filters?: Partial<DefaultFilters>;
+  layout?: Partial<Layout>;
   type: string;
   title?: string;
   density?: "compact" | "comfortable";
@@ -108,6 +125,8 @@ export type CardConfig = {
 };
 
 export type NormalizedConfig = {
+  defaultFilters: DefaultFilters;
+  layout: Layout;
   title: string;
   density: "compact" | "comfortable";
   range: RangeSpec;
@@ -173,6 +192,9 @@ export function normalizeConfig(config: CardConfig): NormalizedConfig {
     } else throw new Error("Each item under `entities` needs an entity id");
   }
 
+  const layout = obj<Layout>(config.layout);
+  const filters = obj<DefaultFilters>(config.default_filters);
+  const density = oneOf(config.density, ["compact", "comfortable"] as const, "compact");
   const context = normalizeContext(config.context);
   const llm = obj<LlmVisionConfig>(config.llmvision);
   const frig = obj<FrigateConfig>(config.frigate);
@@ -180,7 +202,32 @@ export function normalizeConfig(config: CardConfig): NormalizedConfig {
 
   return {
     title: typeof config.title === "string" ? config.title : "",
-    density: oneOf(config.density, ["compact", "comfortable"] as const, "compact"),
+    density,
+    defaultFilters: {
+      categories: Array.isArray(filters.categories)
+        ? [...new Set(filters.categories.filter((c) => CATEGORY_ORDER.includes(c)))]
+        : [],
+      cameras: Array.isArray(filters.cameras)
+        ? [
+            ...new Set(
+              filters.cameras.filter(
+                (c) => typeof c === "string" && c.startsWith("camera.") && ENTITY_ID.test(c),
+              ),
+            ),
+          ]
+        : [],
+      unreviewed: filters.unreviewed === true,
+    },
+    layout: {
+      thumbnail_size: oneOf(layout.thumbnail_size, ["auto", "small", "large"] as const, "auto"),
+      description_lines: Math.min(
+        10,
+        Math.floor(num(layout.description_lines, density === "comfortable" ? 2 : 0)),
+      ),
+      show_camera_name: layout.show_camera_name !== false,
+      show_relative_time: layout.show_relative_time === true,
+      max_height: Math.round(num(layout.max_height, 0, 120)),
+    },
     range: parseRange(config.range ?? "24h"),
     preview: oneOf(config.preview, ["visible", "hover", "still", "off"] as const, "visible"),
     maxEvents: Math.round(num(config.max_events, 200, 1)),

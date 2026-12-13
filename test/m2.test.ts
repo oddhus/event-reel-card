@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { findEvent, parseReelParam } from "../src/core/deeplink";
 import {
   applyFilters,
+  isUnreviewed,
   cameraOptions,
   capItems,
   capList,
@@ -12,6 +13,7 @@ import { groupTimeline } from "../src/core/grouping";
 import type { TimelineItem } from "../src/core/grouping";
 import { nearestItem, stripModel, timeAt } from "../src/core/strip";
 import { configToForm, formToConfig } from "../src/editor-model";
+import { normalizeConfig } from "../src/config";
 import type { CardConfig } from "../src/config";
 import { ev, iso } from "./helpers";
 
@@ -68,11 +70,44 @@ describe("filters", () => {
   });
 
   it("filters by camera and lists camera options", () => {
-    expect(applyFilters(items, { categories: new Set(), camera: "camera.garage" })).toHaveLength(1);
+    expect(applyFilters(items, { categories: new Set(), cameras: ["camera.garage"] })).toHaveLength(
+      1,
+    );
     expect(cameraOptions(items, (k) => k.replace("camera.", ""))).toEqual([
       { key: "camera.entrance", name: "entrance", count: 1 },
       { key: "camera.garage", name: "garage", count: 1 },
     ]);
+  });
+
+  it("accepts multiple cameras and excludes plain events", () => {
+    const out = applyFilters(items, {
+      categories: new Set(),
+      cameras: ["camera.entrance", "camera.garage"],
+    });
+    expect(out.map((row) => row.start)).toEqual([5000, 1000]);
+  });
+
+  it("narrows mixed groups to actionable unreviewed events in the selected category", () => {
+    const frigate = { instance: "example", camera: "entrance", reviewId: "a" };
+    const group = groupTimeline(
+      [
+        { ...cam(1000, "camera.entrance"), frigate, reviewed: false },
+        {
+          ...cam(1040, "camera.entrance", "vehicle"),
+          frigate: { ...frigate, reviewId: "b" },
+          reviewed: false,
+        },
+        { ...cam(1080, "camera.entrance"), frigate: { ...frigate, reviewId: "c" }, reviewed: true },
+        { ...cam(1120, "camera.entrance"), reviewed: false },
+      ],
+      { window: 120 },
+    );
+    const out = applyFilters(
+      group,
+      { categories: new Set(["person"]), unreviewed: true },
+      isUnreviewed,
+    );
+    expect(out.map((row) => [row.kind, row.start])).toEqual([["event", 1000]]);
   });
 
   it("returns everything without filters", () => {
@@ -374,5 +409,59 @@ describe("Opus M2 review fixes", () => {
     expect(off.frigate).toBe(false);
     const on = formToConfig({ ...configToForm(off), frigate_enabled: true }, off, initial);
     expect("frigate" in on).toBe(false);
+  });
+});
+
+describe("dashboard options", () => {
+  const base = { type: "custom:event-reel-card" };
+  it("inherits description lines from density until explicitly overridden", () => {
+    expect(normalizeConfig(base).layout.description_lines).toBe(0);
+    expect(normalizeConfig({ ...base, density: "comfortable" }).layout.description_lines).toBe(2);
+    const result = formToConfig({ ...configToForm(base), density: "comfortable" }, base);
+    expect(result.layout).toBeUndefined();
+    expect(
+      normalizeConfig({ ...result, layout: { description_lines: 0 } }).layout.description_lines,
+    ).toBe(0);
+  });
+  it("edits nested fields without losing YAML settings or adding provider overrides", () => {
+    const config: CardConfig = {
+      ...base,
+      layout: { show_camera_name: false },
+      merge: { after: 48 },
+      default_filters: { categories: ["doorbell"] },
+    };
+    const out = formToConfig(
+      {
+        ...configToForm(config),
+        default_cameras: ["camera.entrance"],
+        unreviewed: true,
+        description_lines: 3,
+        max_height: 480,
+        merge_before: 4,
+        grouping_window: 0,
+        refresh_interval: 35,
+        max_events: 20,
+      },
+      config,
+    );
+    expect(out).toEqual({
+      ...base,
+      layout: { show_camera_name: false, description_lines: 3, max_height: 480 },
+      default_filters: { categories: ["doorbell"], cameras: ["camera.entrance"], unreviewed: true },
+      merge: { before: 4, after: 48 },
+      grouping: { window: 0 },
+      refresh_interval: 35,
+      max_events: 20,
+    });
+  });
+  it("ignores malformed camera IDs, limits line count and rejects unusable heights", () => {
+    const n = normalizeConfig({
+      ...base,
+      default_filters: { cameras: ["bad", "sensor.test", "camera.front", "camera.front"] },
+      layout: { description_lines: 99, max_height: 5 },
+    });
+    expect(n.defaultFilters.cameras).toEqual(["camera.front"]);
+    expect(n.layout.description_lines).toBe(10);
+    expect(n.layout.max_height).toBe(0);
   });
 });

@@ -2,10 +2,24 @@
 // doesn't show (per-entity names, provider details, aliases, ...). Pure.
 
 import { normalizeConfig } from "./config";
+import type { Category } from "./types";
 import type { CardConfig, EntityConfig } from "./config";
 import { parseRangeStrict } from "./core/time";
 
 export type EditorForm = {
+  max_events: number;
+  refresh_interval: number;
+  grouping_window: number;
+  merge_before: number;
+  merge_after: number;
+  default_cameras: string[];
+  default_categories: Category[];
+  unreviewed: boolean;
+  thumbnail_size: "auto" | "small" | "large";
+  description_lines?: number;
+  max_height?: number;
+  show_camera_name: boolean;
+  show_relative_time: boolean;
   title: string;
   density: "compact" | "comfortable";
   range: string;
@@ -33,6 +47,17 @@ export function configToForm(config: CardConfig): EditorForm {
   const n = normalizeConfig(config);
   return {
     title: n.title,
+    max_events: n.maxEvents,
+    refresh_interval: n.refreshInterval,
+    grouping_window: n.groupingWindow,
+    merge_before: n.merge.before,
+    merge_after: n.merge.after,
+    default_cameras: n.defaultFilters.cameras,
+    default_categories: n.defaultFilters.categories,
+    unreviewed: n.defaultFilters.unreviewed,
+    ...n.layout,
+    description_lines: config.layout?.description_lines,
+    max_height: n.layout.max_height || undefined,
     density: n.density,
     range: rangeText(config.range),
     preview: n.preview,
@@ -113,6 +138,39 @@ export function formToConfig(
 ): CardConfig {
   const orig = original as unknown as Obj;
   const out: Obj = { ...orig };
+
+  const previous = configToForm(original);
+  // Only changed fields should override defaults inherited from density.
+  for (const key of ["max_events", "refresh_interval"] as const) {
+    if (form[key] != null && form[key] !== previous[key]) out[key] = form[key];
+  }
+  const nested: Record<string, Record<string, keyof EditorForm>> = {
+    grouping: { window: "grouping_window" },
+    merge: { before: "merge_before", after: "merge_after" },
+    default_filters: {
+      cameras: "default_cameras",
+      categories: "default_categories",
+      unreviewed: "unreviewed",
+    },
+    layout: {
+      thumbnail_size: "thumbnail_size",
+      description_lines: "description_lines",
+      max_height: "max_height",
+      show_camera_name: "show_camera_name",
+      show_relative_time: "show_relative_time",
+    },
+  };
+  for (const [section, fields] of Object.entries(nested)) {
+    const values: Obj = { ...(orig[section] as Obj) };
+    for (const [key, field] of Object.entries(fields)) {
+      const value = form[field];
+      if (JSON.stringify(value) === JSON.stringify(previous[field])) continue;
+      if (value == null || (Array.isArray(value) && !value.length)) delete values[key];
+      else values[key] = value;
+    }
+    if (Object.keys(values).length) out[section] = values;
+    else delete out[section];
+  }
 
   if (form.title) out.title = form.title;
   else delete out.title;

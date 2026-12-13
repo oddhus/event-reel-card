@@ -935,3 +935,51 @@ describe("AI moments without a review (PLAN §3.5)", () => {
     expect(shadow.querySelector("a.button")).toBeNull();
   });
 });
+
+describe("dashboard presets", () => {
+  test("switches from the configured camera set to all cameras and back", async () => {
+    const m = await mount({
+      config: { default_filters: { cameras: ["camera.entrance", "camera.garage"] } },
+    });
+    await loaded(m);
+    const menu = must(root(m).querySelector<HTMLSelectElement>(".camsel"));
+    expect(menu.selectedOptions[0].textContent).toBe("Selected cameras");
+    const selected = ids(m);
+    menu.value = "";
+    menu.dispatchEvent(new Event("change"));
+    await m.card.updateComplete;
+    expect(rows(m).length).toBeGreaterThan(selected.length);
+    menu.value = "defaults";
+    menu.dispatchEvent(new Event("change"));
+    await m.card.updateComplete;
+    expect(ids(m)).toEqual(selected);
+  });
+
+  test("keeps hidden presets on an empty match", async () => {
+    const m = await mount({
+      config: { filters: false, default_filters: { cameras: ["camera.unused"] } },
+    });
+    await until(() => status(m) === "No events match these filters.");
+    expect(root(m).querySelector(".empty button, .camsel, .fchip")).toBeNull();
+  });
+
+  test("respects list height and explicit large thumbnails on a narrow dashboard", async () => {
+    await page.viewport(375, 800);
+    try {
+      const m = await mount({
+        dark: true,
+        parent: document.body,
+        config: {
+          density: "comfortable",
+          layout: { max_height: 300, thumbnail_size: "large", show_relative_time: true },
+        },
+      });
+      await loaded(m);
+      expect(must(root(m).querySelector(".list")).getBoundingClientRect().height).toBe(300);
+      expect(must(root(m).querySelector(".thumb")).getBoundingClientRect().width).toBe(112);
+      expect(root(m).textContent).toContain("ago");
+    } finally {
+      await page.viewport(1024, 900);
+    }
+  });
+});

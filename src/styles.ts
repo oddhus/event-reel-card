@@ -16,6 +16,25 @@ export const styles = css`
     --reel-row-camera: 72px;
     --reel-row-plain: 40px;
   }
+  .list.small {
+    --reel-slot-width: 64px;
+    --reel-thumb-height: 36px;
+    --reel-row-camera: 44px;
+  }
+  .list.large {
+    --reel-slot-width: 112px;
+    --reel-thumb-height: 63px;
+    --reel-row-camera: 72px;
+  }
+  .list.bounded {
+    box-sizing: border-box;
+    max-height: var(--reel-height);
+    overflow-y: auto;
+    scroll-padding-top: 2em;
+  }
+  .bounded .sep {
+    top: 0;
+  }
   ha-card {
     overflow: visible;
   }
@@ -329,7 +348,7 @@ export const styles = css`
   }
   .desc {
     display: -webkit-box;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: var(--reel-lines, 2);
     -webkit-box-orient: vertical;
     overflow: hidden;
     font-size: 0.85em;
@@ -368,13 +387,13 @@ export const styles = css`
      and 480 px the card's width can't tell a large phone from a sections view column on a
      desktop, so the screen decides: the desktop column keeps the big preview. */
   @media (max-width: 600px) {
-    .list.comfortable {
+    .list.comfortable.auto {
       --reel-slot-width: 64px;
       --reel-thumb-height: 36px;
     }
   }
   @container (max-width: 400px) {
-    .list.comfortable {
+    .list.comfortable.auto {
       --reel-slot-width: 64px;
       --reel-thumb-height: 36px;
     }

@@ -244,7 +244,14 @@ export class EventReelCard extends LitElement {
     const next = normalizeConfig(config);
     this._config = next;
     this._updateLanguage();
-    if (!next.filters) this._filter = { categories: new Set() };
+    if (
+      !prev ||
+      prev.filters !== next.filters ||
+      JSON.stringify(prev.defaultFilters) !== JSON.stringify(next.defaultFilters)
+    ) {
+      const { categories, cameras, unreviewed } = next.defaultFilters;
+      this._filter = { categories: new Set(categories), cameras, unreviewed };
+    }
     // Band keys are positions in `context`; picked ones mean something else after a change.
     else if (prev && JSON.stringify(prev.context) !== JSON.stringify(next.context)) {
       this._filter = { ...this._filter, bands: undefined };
@@ -1149,12 +1156,15 @@ export class EventReelCard extends LitElement {
   }
 
   private _setCamera(key: string) {
-    this._setFilter({ ...this._filter, camera: key || undefined });
+    this._setFilter({
+      ...this._filter,
+      cameras: key === "defaults" ? this._config?.defaultFilters.cameras : key ? [key] : [],
+    });
   }
 
   private async _markReviewed(events: ReelEvent[]) {
     const hass = this._hass;
-    const targets = events.filter((e) => e.frigate?.reviewId && e.reviewed === false);
+    const targets = events.filter(isUnreviewed);
     if (!hass || !targets.length) return;
     for (const e of targets) this._reviewed.add(e.id);
     // With "Unreviewed" picked the marked row leaves the list; close it, so it doesn't open
@@ -1209,7 +1219,7 @@ export class EventReelCard extends LitElement {
       this.renderRoot.querySelector<HTMLElement>("button.row") ??
       // No row left ("Unreviewed" picked): the picked chip, or "Show all".
       this.renderRoot.querySelector<HTMLElement>('.fchip[aria-pressed="true"]') ??
-      this.renderRoot.querySelector<HTMLElement>(".empty .linkish");
+      this.renderRoot.querySelector<HTMLElement>(".empty .linkish, .empty[tabindex]");
     target?.focus();
   }
 
@@ -1292,6 +1302,9 @@ export class EventReelCard extends LitElement {
       config: this._config!,
       resolver: this._resolver,
       timeOpts: this._timeOpts(),
+      relativeTime: this._config?.layout.show_relative_time
+        ? new Intl.RelativeTimeFormat(this._language, { style: "short", numeric: "auto" })
+        : undefined,
       tz: this._tz(),
       now: clock.now,
       day: this._day,
@@ -1438,7 +1451,11 @@ export class EventReelCard extends LitElement {
     // A picked chip keeps the bar up on an empty day too, so it can be switched off there.
     const f = this._filter;
     const picks =
-      f.categories.size > 0 || !!f.camera || !!f.bands?.size || !!f.unreviewed || !!f.nobodyHome;
+      f.categories.size > 0 ||
+      !!f.cameras?.length ||
+      !!f.bands?.size ||
+      !!f.unreviewed ||
+      !!f.nobodyHome;
     const showBar =
       this._loaded &&
       (this._items.length > 0 || this._bands.some((b) => b.intervals.length) || picks);
@@ -1472,7 +1489,8 @@ export class EventReelCard extends LitElement {
             ? html`<div class="empty" role="status">${t("loading")}</div>`
             : filtered.length
               ? html`<div
-                    class="list ${this._config.density}"
+                    class="list ${this._config.density} ${this._config.layout.thumbnail_size} ${this._config.layout.max_height ? "bounded" : ""}"
+                    style="--reel-lines:${this._config.layout.description_lines};--reel-height:${this._config.layout.max_height}px"
                     role="list"
                     @keydown=${(ev: KeyboardEvent) => this._onKeyDown(ev)}
                   >
@@ -1480,14 +1498,18 @@ export class EventReelCard extends LitElement {
                   </div>
                   ${shown.hidden ? cappedNote(view, shown.hidden) : nothing}`
               : this._items.length
-                ? html`<div class="empty">
-                    <button
-                      class="linkish"
-                      @click=${() => (this._filter = { categories: new Set() })}
-                    >
-                      ${t("filter.clear")}
-                    </button>
-                  </div>`
+                ? !this._config.filters
+                  ? html`<div class="empty" role="status" tabindex="-1">
+                      ${t("filter.no_matches")}
+                    </div>`
+                  : html`<div class="empty">
+                      <button
+                        class="linkish"
+                        @click=${() => (this._filter = { categories: new Set() })}
+                      >
+                        ${t("filter.clear")}
+                      </button>
+                    </div>`
                 : renderEmpty(view)
         }
       </ha-card>
