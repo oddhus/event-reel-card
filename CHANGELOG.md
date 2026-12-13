@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The project uses
 
 ## Unreleased
 
+## [0.9.0] - 2026-12-13
+
 ### Added
 
 - Start a card on selected cameras, categories or unreviewed Frigate events.
