@@ -211,7 +211,8 @@ The card indicates when it reaches that limit. Typing filters the results locall
 and reopen search to refresh them. The card makes no history search request when closed.
 
 In event details, Event Reel rows show their source and analysis outcome when provided.
-An AI-selected key frame takes priority among stills, including on merged camera rows.
+Each merged description keeps its own analysis details. The primary description’s
+AI-selected key frame takes priority among stills.
 Animated previews and clip playback keep their usual behavior.
 
 ### A card for the entrance

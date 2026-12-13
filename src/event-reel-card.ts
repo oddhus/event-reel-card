@@ -136,6 +136,7 @@ export class EventReelCard extends LitElement {
   private _archiveToken = 0;
   private _archiveTimer?: number;
   private _archiveTarget?: string;
+  private _archiveOpen?: string;
   declare _items: TimelineItem[];
   declare _openId?: string;
   declare _openGroups: Set<string>;
@@ -521,7 +522,8 @@ export class EventReelCard extends LitElement {
     if (!this._cameras) this._buildRegistry();
     return {
       hass: this._hass!,
-      archiveLookup: !!this._archiveTarget,
+      archiveLookup:
+        !!this._archiveTarget || (!!this._openId && this._openId === this._archiveOpen),
       config: this._config!,
       cameras: this._cameras!,
       localize: this._localize,
@@ -811,6 +813,7 @@ export class EventReelCard extends LitElement {
     this._stripCursor = undefined;
     this._linkedEvent = undefined;
     this._linkedFollowed = false;
+    this._archiveOpen = undefined;
     this._reach = undefined;
     this._lastEarlier = undefined;
     this._hadItems = false;
@@ -1112,6 +1115,7 @@ export class EventReelCard extends LitElement {
       void this._scrollTo(container.id, "smooth");
       return;
     }
+    this._archiveOpen = fromArchive ? target.id : undefined;
     this._openId = target.id;
     // A lone change that may still move onto its camera row when the camera loads.
     if (target.nearCamera) this._linkedEvent = target.id;
@@ -1143,7 +1147,10 @@ export class EventReelCard extends LitElement {
     if (!id) return;
     const target = events.find((e) => e.id === id) ?? events.find((e) => e.aliases?.includes(id));
     if (!target) return;
-    if (target.id !== id) this._openId = target.id;
+    if (target.id !== id) {
+      if (this._archiveOpen === id) this._archiveOpen = target.id;
+      this._openId = target.id;
+    }
     const group = items.find((i) => i.kind === "camera" && i.events.includes(target));
     if (group && !this._openGroups.has(group.id)) {
       this._openGroups = new Set([...this._openGroups, group.id]);
@@ -1339,6 +1346,7 @@ export class EventReelCard extends LitElement {
   private _toggle(id: string) {
     // The user chose what to look at: a pending deep link no longer moves the view.
     this._linkedFollowed = true;
+    this._archiveOpen = undefined;
     this._openId = this._openId === id ? undefined : id;
     if (this._openId) this._reach = id;
   }

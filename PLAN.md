@@ -952,7 +952,9 @@ With `search: true`, day navigation and the Event Reel provider active, a button
 separate search over a rolling 1, 7, 14 or 30 days. Load only on demand. Filter the
 permission-checked snapshot locally and show 25 matches at a time. The integration caps a
 list at 5,000. Opening a match uses its HA calendar day outside the live range, the
-normal merge and alias logic, and the full list limit for that lookup. The URL stays put.
+normal merge and alias logic, and the full list limit while that result is open. The URL stays put.
+Merged rows keep origin, analysis and frame choice with each description. Only the
+primary description can promote its selected frame ahead of the review still.
 
 ### 5.7 Deep links (P1)
 

@@ -4,7 +4,7 @@
 import { html, nothing } from "lit";
 import { AI_PROVIDERS } from "../core/merge";
 import { objectLabel } from "../i18n";
-import type { ReelEvent } from "../types";
+import type { ExtraText, ReelEvent } from "../types";
 import { time } from "./view";
 import type { CardView } from "./view";
 
@@ -19,17 +19,24 @@ export function renderDetail(view: CardView, e: ReelEvent) {
   // "AI + Frigate" when AI text was joined to another provider's media.
   const media = e.sources.filter((s) => !AI_PROVIDERS.includes(s));
   const fromAi = media.length < e.sources.length;
-  const chips = [
-    ...labels,
+  const metadata = (e: ExtraText) => [
     ...(e.origin ? [t(`archive.origin.${e.origin}`)] : []),
     ...(e.analysis ? [t(`archive.analysis.${e.analysis}`)] : []),
     ...(e.selectedFrame
       ? [t("archive.frame", { number: e.selectedFrame.number, total: e.selectedFrame.total })]
       : []),
+  ];
+  const chips = [
+    ...labels,
+    ...metadata(e),
     ...(fromAi && media.length
       ? [`${t("sources.ai")} + ${media.map((s) => t(`provider.${s}`)).join(" + ")}`]
       : []),
   ];
+  const renderChips = (values: string[]) =>
+    values.length
+      ? html`<div class="chips">${values.map((c) => html`<span class="chip">${c}</span>`)}</div>`
+      : nothing;
   return html`
     <div class="detail" id=${detailId(e.id)}>
       ${
@@ -52,6 +59,7 @@ export function renderDetail(view: CardView, e: ReelEvent) {
             : nothing
       }
       ${e.description && e.description !== e.title ? html`<p class="desc">${e.description}</p>` : nothing}
+      ${renderChips(chips)}
       ${
         e.extra?.length
           ? html`<div class="extra">
@@ -59,10 +67,11 @@ export function renderDetail(view: CardView, e: ReelEvent) {
               ${e.extra.map(
                 (x) =>
                   html`<p>
-                    <span class="time">${time(view, x.start)}</span> <strong>${x.title}</strong>${
-                      x.description ? html` – ${x.description}` : nothing
-                    }
-                  </p>`,
+                      <span class="time">${time(view, x.start)}</span> <strong>${x.title}</strong>${
+                        x.description ? html` – ${x.description}` : nothing
+                      }
+                    </p>
+                    ${renderChips(metadata(x))}`,
               )}
             </div>`
           : nothing
@@ -75,7 +84,6 @@ export function renderDetail(view: CardView, e: ReelEvent) {
             </div>`
           : nothing
       }
-      ${chips.length ? html`<div class="chips">${chips.map((c) => html`<span class="chip">${c}</span>`)}</div>` : nothing}
       <div class="actions">
         ${
           e.camera

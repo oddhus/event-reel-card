@@ -30,7 +30,7 @@ export type FrigateRef = {
   reviewId?: string;
 };
 
-export type ExtraText = {
+export type ExtraText = Pick<ReelEvent, "analysis" | "origin" | "selectedFrame"> & {
   start: number;
   title: string;
   description?: string;

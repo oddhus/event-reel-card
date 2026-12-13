@@ -1023,6 +1023,17 @@ describe("Event Reel history", () => {
   test("finds an older event, changes day and opens the matching detail", async () => {
     const m = await mount({ ai: "event_reel", config: { search: true } });
     await loaded(m);
+    // Put the match beyond the ordinary provider limit, even within its own day.
+    for (let i = 0; i < 500; i++) {
+      m.data.eventReel.push({
+        id: "later" + i,
+        start: new Date(Date.parse("2026-10-05T09:00:00+02:00") + i * 60000).toISOString(),
+        title: "Other",
+        category: "motion",
+        source: "trigger",
+        analysis: "ok",
+      });
+    }
     m.data.eventReel.push({
       id: "older",
       start: "2026-10-05T08:00:00+02:00",
@@ -1054,6 +1065,15 @@ describe("Event Reel history", () => {
     expect(root(m).querySelector(".detail")?.textContent).toContain("AI chose frame 1 of 3");
     expect(root(m).querySelector(".detail")?.textContent).toContain("Driver walks away.");
     expect(root(m).querySelector(".daylabel")?.textContent).toContain("5");
+    m.data.eventReel.push({
+      id: "fresh",
+      start: "2026-10-05T19:00:00+02:00",
+      title: "New arrival",
+      category: "motion",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await until(() => ids(m).includes("event_reel:fresh"));
+    expect(root(m).querySelector(".detail")?.textContent).toContain("Driver walks away.");
   });
   test("hides the search action without the integration", async () => {
     const m = await mount({ config: { search: true } });

@@ -5,12 +5,16 @@ All notable changes to this project are documented here. The project uses
 
 ## Unreleased
 
+## [0.10.0] - 2026-12-13
+
 ### Added
 
 - Optional Event Reel history search across up to 30 days, with camera, category, source
   and analysis filters. Pick a match to open its timeline row.
 - Event details show the Event Reel source, analysis status and selected frame when available.
-  AI-selected stills take priority over other thumbnails.
+  The primary description's AI-selected still takes priority over other thumbnails.
+- Merged descriptions retain their individual analysis details. Open search results
+  stay visible across refreshes on busy days.
 
 ## [0.9.0] - 2026-12-13
 

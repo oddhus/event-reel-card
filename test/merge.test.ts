@@ -88,6 +88,24 @@ describe("mergeEvents", () => {
     ]);
   });
 
+  it("keeps a failed description separate from a later successful frame choice", () => {
+    const r = review("camera.entrance", 1000, 1225);
+    const first = ai("camera.entrance", 1000, "First");
+    first.analysis = "failed";
+    first.origin = "trigger";
+    const second = ai("camera.entrance", 1198, "Second");
+    second.analysis = "ok";
+    second.origin = "service";
+    second.selectedFrame = { number: 2, total: 3, image: { kind: "image", path: "/two.jpg" } };
+    const [row] = mergeEvents([second, r, first], opts(5000));
+    expect(row).toMatchObject({ title: "First", analysis: "failed", origin: "trigger" });
+    expect(row.selectedFrame).toBeUndefined();
+    expect(row.thumbnail?.[0].path).not.toBe("/two.jpg");
+    expect(row.extra).toMatchObject([
+      { title: "Second", analysis: "ok", origin: "service", selectedFrame: { number: 2 } },
+    ]);
+  });
+
   it("picks the review whose start is nearest", () => {
     const a = review("camera.entrance", 1000, 1050, "a");
     const b = review("camera.entrance", 1060, 1100, "b");

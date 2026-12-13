@@ -23,14 +23,18 @@ const isMedia = (e: ReelEvent) => e.provider === "frigate";
 
 const VAGUE: Category[] = ["motion", "custom"];
 
-/** An explicitly chosen frame leads the still chain. Keep all existing media fallbacks. */
+function extraText({ start, title, description, analysis, origin, selectedFrame }: ReelEvent) {
+  return { start, title, description, analysis, origin, selectedFrame };
+}
+
+/** Keep metadata and still priority tied to the primary description. */
 function descriptionMedia(texts: ReelEvent[], media?: ReelEvent) {
-  const info = texts.find((e) => e.selectedFrame) ?? texts.find((e) => e.analysis ?? e.origin);
-  const selected = info?.selectedFrame;
+  const info = texts[0];
+  const selected = info.selectedFrame;
   const stills = [...(media?.thumbnail ?? []), ...texts.flatMap((t) => t.thumbnail ?? [])];
   return {
-    analysis: info?.analysis,
-    origin: info?.origin,
+    analysis: info.analysis,
+    origin: info.origin,
     selectedFrame: selected,
     thumbnail: selected
       ? [selected.image, ...stills.filter((m) => m.path !== selected.image.path)]
@@ -48,10 +52,7 @@ function mergeGroup(media: ReelEvent, texts: ReelEvent[]): ReelEvent {
       ? [{ start: media.start, title: media.title, description: media.description }]
       : []),
     ...(first.extra ?? []),
-    ...rest.flatMap((t) => [
-      { start: t.start, title: t.title, description: t.description },
-      ...(t.extra ?? []),
-    ]),
+    ...rest.flatMap((t) => [extraText(t), ...(t.extra ?? [])]),
   ];
   return {
     ...media,
@@ -108,13 +109,10 @@ function collapseSameClip(texts: ReelEvent[]): ReelEvent[] {
         : (rest.find((r) => r.camera)?.cameraLabel ?? first.cameraLabel),
       sources: [...new Set(same.flatMap((s) => s.sources))],
       aliases: [...(first.aliases ?? []), ...rest.flatMap((r) => [r.id, ...(r.aliases ?? [])])],
-      description: first.description ?? rest.find((r) => r.description)?.description,
+      description: first.description,
       // A ring noticed by either producer makes it a doorbell moment.
       category: same.some((s) => s.category === "doorbell") ? "doorbell" : first.category,
-      extra: [
-        ...(first.extra ?? []),
-        ...rest.map((r) => ({ start: r.start, title: r.title, description: r.description })),
-      ],
+      extra: [...(first.extra ?? []), ...rest.map(extraText)],
       ...descriptionMedia(same),
     };
   });
