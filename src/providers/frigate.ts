@@ -135,7 +135,7 @@ export function reviewToEvent(
 ): ReelEvent {
   const ref = { instance, camera: review.camera, reviewId: review.id };
   const key = ctx.cameras.byFrigate(instance, review.camera);
-  const cameraName = (key && ctx.cameras.get(key)?.name) || review.camera;
+  const cameraName = (key ? ctx.cameras.get(key)?.name : undefined) ?? review.camera;
   const labels = [...new Set((review.data?.objects ?? []).map(cleanLabel))];
   const people = (review.data?.sub_labels ?? [])
     .map((s) => (Array.isArray(s) ? s[0] : s))
@@ -148,7 +148,7 @@ export function reviewToEvent(
   const concerns = meta?.other_concerns?.length ? meta.other_concerns : undefined;
 
   const title =
-    meta?.title ||
+    meta?.title ??
     (primary
       ? ctx.localize("title.object_at_camera", {
           object: objectLabel(ctx.localize, primary),
@@ -164,8 +164,9 @@ export function reviewToEvent(
     start: review.start_time,
     end: review.end_time ?? undefined,
     title,
-    description: meta?.shortSummary || meta?.scene || undefined,
-    category: (primary && categoryFromLabel(primary)) || "motion",
+    genericTitle: !meta?.title || undefined,
+    description: meta?.shortSummary ?? meta?.scene,
+    category: (primary ? categoryFromLabel(primary) : undefined) ?? "motion",
     camera: key,
     cameraLabel: key ? undefined : review.camera,
     thumbnail: [frigateMedia.reviewThumb(ref, review.thumb_path), frigateMedia.reviewThumbAlt(ref)],
@@ -231,7 +232,7 @@ export const frigateProvider: Provider = {
         }),
     );
     return () => {
-      for (const u of unsubs) u.then((fn) => Promise.resolve(fn()).catch(() => undefined));
+      for (const u of unsubs) void u.then((fn) => Promise.resolve(fn()).catch(() => undefined));
     };
   },
 };
@@ -256,7 +257,7 @@ export async function markReviewed(
           viewed: true,
         }),
       );
-      if (result?.success === false) throw new Error(result.message || "Frigate refused");
+      if (result?.success === false) throw new Error(text(result.message) ?? "Frigate refused");
     }),
   );
 }

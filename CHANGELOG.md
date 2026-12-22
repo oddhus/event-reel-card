@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The project uses
 
 ## Unreleased
 
+### Fixed
+
+- A failed AI analysis no longer hides a good description of the same moment. The row takes
+  its title and description from the first AI text that has any, and the failed attempt is
+  listed in the detail. When every AI text failed, Frigate's own title stays with its summary
+  instead of being replaced by a general one such as "Person at Entrance".
+
 ## [0.10.0] - 2026-12-13
 
 ### Added

@@ -37,6 +37,10 @@ export type EventReelMapContext = {
   friendlyName(entityId: string): string | undefined;
 };
 
+/** Text the AI wrote; an empty string means it wrote none. */
+const written = (value: string | null | undefined) =>
+  (value === "" ? undefined : value) ?? undefined;
+
 /** A key frame or image: a media-source id resolves to a signed URL, a path is signed. */
 function imageRef(path: string | null | undefined): MediaRef | undefined {
   if (!path) return undefined;
@@ -52,7 +56,7 @@ export function eventReelToEvents(raw: EventReelRecord[], ctx: EventReelMapConte
     const endEpoch = e.end ? isoToEpoch(e.end) : NaN;
     const camera = e.camera ? ctx.cameras.resolve(e.camera) : undefined;
     const cameraName =
-      (camera && ctx.cameras.get(camera)?.name) ||
+      (camera ? ctx.cameras.get(camera)?.name : undefined) ??
       (e.camera ? (ctx.friendlyName(e.camera) ?? e.camera) : undefined);
     const category = categoryFromLabel(e.category) ?? "custom";
 
@@ -83,8 +87,9 @@ export function eventReelToEvents(raw: EventReelRecord[], ctx: EventReelMapConte
     // Without AI text (the AI didn't answer) the row still says what and where.
     const subject = e.labels?.find((l) => categoryFromLabel(l)) ?? category;
     const where = cameraName ?? "";
+    const ownTitle = written(e.title);
     const title =
-      e.title ||
+      ownTitle ??
       (category === "doorbell"
         ? ctx.localize("title.rang_at_camera", { camera: where })
         : ctx.localize("title.object_at_camera", {
@@ -100,7 +105,8 @@ export function eventReelToEvents(raw: EventReelRecord[], ctx: EventReelMapConte
       start,
       end: Number.isFinite(endEpoch) ? endEpoch : undefined,
       title,
-      description: e.description || undefined,
+      genericTitle: ownTitle === undefined || undefined,
+      description: written(e.description),
       category,
       camera,
       cameraLabel: camera ? undefined : cameraName,
@@ -185,7 +191,7 @@ export function createEventReelProvider(): Provider {
           return () => undefined;
         });
       return () => {
-        unsub.then((fn) => Promise.resolve(fn()).catch(() => undefined));
+        void unsub.then((fn) => Promise.resolve(fn()).catch(() => undefined));
       };
     },
   };

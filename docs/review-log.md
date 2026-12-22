@@ -325,3 +325,19 @@ answered yes; signed time-range previews answered 200 `video/mp4` and looped in 
 held-back preview appeared on its timer; an H.264 and a 4K H.265 recording played through
 HA's VOD with ±30 s and Download; a moment 60 days back showed "no recording" without
 Download.
+
+**2026-12-22, a failed analysis no longer names a merged row.** Three rounds by a fresh Opus
+context and GPT-6-sol (xhigh). Fixed:
+- A failed text no longer sets the category of a row that keeps Frigate's or Nest's title.
+- Texts that share a Nest clip keep their own times when they join a review, so a later one
+  can't outrank an earlier independent text, `extra` is in time order, and a late text
+  doesn't stretch the clip.
+- A row never loses its title to a text that has only a description: a failed ring still
+  says "The doorbell rang at …", and one text's own title never heads another's description.
+- When every analysis failed and one was a ring, the ring names the row, also within one
+  Nest clip.
+- Docs: PLAN §3.5 steps 1, 3 and 4 say all this, and what the merged end follows.
+Rebutted: a ring noticed by either producer makes a shared clip a doorbell moment, whichever
+came first (the rule on main); the merged end follows text starts, not text ends (on main,
+tested). The title fixes from round 3 came after the last round; tests cover them. Left open:
+an LLM Vision event with a description but no title that matches nothing has an empty title.

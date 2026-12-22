@@ -49,6 +49,11 @@ export type ReelEvent = {
   /** Epoch seconds; undefined while ongoing or for instants. */
   end?: number;
   title: string;
+  /**
+   * The title only names the category and camera, since no AI wrote one. Not set on Nest rows:
+   * their title says what Nest reported, which counts as content (§3.5).
+   */
+  genericTitle?: boolean;
   /** For state changes: the localized new state, shown after the title. */
   stateLabel?: string;
   description?: string;

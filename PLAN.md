@@ -526,17 +526,29 @@ Goal: one row per real-world moment, with the AI title and description plus the 
    on a camera that also has Frigate, which errs toward showing the footage.
 1. Split events into **text events** (LLM Vision or Event Reel, with a camera) and
    **media events** (Frigate reviews). Text events that share a Nest clip (the same ring
-   described by both AI producers) first collapse into one, with the later text in
-   `extra`.
+   described by both AI producers) first collapse into one row with the earliest one's id
+   and time. Its words follow the rule in step 3, and the other text goes into `extra`.
 2. For each text event `T` on camera `c` at time `t`, the candidates are media events `M`
    on the same camera where `M.start - 15 s ≤ t ≤ (M.end ?? now) + 30 s`. Pick the
    nearest by `|t - M.start|`. These defaults matched 65 of 67 events on the reference
    data. Make the windows configurable (`merge.before`, `merge.after`).
-3. **Many-to-one.** A media event can take several text events. The earliest gives the
-   title, description and category. The others go into `extra` and show in the detail.
+3. **Many-to-one.** A media event can take several text events. The earliest **with
+   content** (a description, or a title an AI wrote) gives the title, description,
+   category, analysis outcome and selected frame. The others go into `extra` and show in
+   the detail, in time order. A failed analysis has no content: its title is made from the
+   category and camera (`genericTitle`), so it names the row only when nothing better does.
+   If no text has content but the media does (Frigate's GenAI summary, a Nest row's own
+   title), the media keeps its title and category and every text goes into `extra` (one
+   without any words is left out there). A row whose title would be a generated one says
+   "The doorbell rang at …" on a doorbell moment, but never takes a title an AI wrote about
+   something else. A ring makes the row a doorbell moment unless a text before it describes something else, also
+   when the ring's own analysis failed. Texts that share a Nest clip are ordered by their
+   own times here, not by the time of the row they collapsed into. Between those texts, a
+   ring noticed by either producer makes it a doorbell moment, whichever came first.
    Never turn a second AI event into a separate row with a made-up clip.
 4. The merged event takes its media/reviewed/severity/labels from `M`. Its start is the
-   min and its end the max of the parts. `sources` lists both providers.
+   earliest start of the parts. Its end is the media's, or the start of a later text that
+   matched it by time. `sources` lists both providers.
 5. **Doorbell:** a text event whose `camera_name` is a Nest token gets its clip from
    `media_source/resolve_media` and its still from the Nest `/thumbnail` path.
 6. A text event with no match keeps its `key_frame` image. On a Frigate camera (and one

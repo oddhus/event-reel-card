@@ -136,17 +136,10 @@
       }
     },
     {
-      "files": ["src/providers/eventreel.ts", "src/providers/frigate.ts"],
-      "rules": {
-        "typescript/no-floating-promises": "off"
-      }
-    },
-    {
       "files": [
         "dev/main.ts",
         "src/core/filters.ts",
         "src/core/media.ts",
-        "src/core/merge.ts",
         "src/core/presence.ts",
         "src/event-reel-card.ts",
         "src/providers/entity.ts",
@@ -237,8 +230,6 @@
         "src/event-reel-card.ts",
         "src/i18n/index.ts",
         "src/providers/entity.ts",
-        "src/providers/eventreel.ts",
-        "src/providers/frigate.ts",
         "src/providers/llmvision.ts",
         "src/ui/detail.ts",
         "src/ui/list.ts"
