@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The project uses
 
 ## Unreleased
 
+## [0.10.1] - 2026-12-22
+
 ### Fixed
 
 - A failed AI analysis no longer hides a good description of the same moment. The row takes

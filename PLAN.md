@@ -6,7 +6,7 @@ companion Event Reel integration or LLM Vision), Frigate
 review items with **animated thumbnails** and **the exact video clip**, Nest doorbell
 clips, and any other event you want to log.
 
-Status: v0.9.0 released 2026-12-13 (M1–M3 done, then loading and day navigation, review fixes, the Event Reel provider for the companion integration, the GenAI threat badge, playback that tells a stall from a codec failure, setup guidance, context bands, presence at event time, the unreviewed and nobody-home chips, doors attached to camera rows, Nest event rows, and previews and clips for AI moments without a review; §9, §2.6, §2.2, §3.5, §5.4, §5.9, §5.6, §5.10). Reviews are logged in [docs/review-log.md](docs/review-log.md) (§12). This
+Status: v0.10.1 released 2026-12-22 (M1–M3 done, then loading and day navigation, review fixes, the Event Reel provider for the companion integration, the GenAI threat badge, playback that tells a stall from a codec failure, setup guidance, context bands, presence at event time, the unreviewed and nobody-home chips, doors attached to camera rows, Nest event rows, previews and clips for AI moments without a review, dashboard presets, and Event Reel history search; §9, §2.6, §2.2, §3.5, §5.4, §5.9, §5.6, §5.10). Reviews are logged in [docs/review-log.md](docs/review-log.md) (§12). This
 document is the brief for the implementing agent. Private details about the reference install
 (entity ids, hosts, camera mapping, deploy steps) live in `CLAUDE.local.md`, which is
 gitignored. Read it if it exists, and never copy its contents into tracked files.
@@ -651,7 +651,7 @@ configured differently.
 
 ## 4. Configuration
 
-Dashboard presets (unreleased). `default_filters` initializes the existing chip state and
+Dashboard presets (0.9.0). `default_filters` initializes the existing chip state and
 camera menu. The preset can include multiple canonical cameras. Changing a layout setting
 preserves the current selection. Deep links can clear filters to reveal their targets.
 A preset with hidden controls and no matches shows an empty state. List height includes
@@ -1071,7 +1071,7 @@ can already shade "away mode", but not say who, and a template can't read past s
 |---|---|
 | P0 (M1) | Entity provider, LLM Vision provider, Frigate reviews provider, many-to-one merge, doorbell clips by Nest token, compact rows, grouping (bursts, bounces, camera groups), animated previews with fallback chain, HLS player with codec fallback, rolling 24 h range, nb/en |
 | P1 | Mark reviewed (+ mark all), download, filter chips and summary, day strip, deep links, GUI editor and stub config, HACS release |
-| P2 | ~~Day navigation~~ (done), ~~context bands~~ (done), calendar provider, ~~Nest events as rows~~ (done), ~~bursts attached to camera events~~ (done), ~~time-range previews and synthesized clips~~ (done, §3.5 step 6), faces/sub_labels chips and "unknown person only" filter, ~~GenAI threat badge~~ (done) and `scene` fallback, ~~Event Reel search across days~~ (unreleased), ~~presence at event time~~ (done), "Summarize the day" (off by default) |
+| P2 | ~~Day navigation~~ (done), ~~context bands~~ (done), calendar provider, ~~Nest events as rows~~ (done), ~~bursts attached to camera events~~ (done), ~~time-range previews and synthesized clips~~ (done, §3.5 step 6), faces/sub_labels chips and "unknown person only" filter, ~~GenAI threat badge~~ (done) and `scene` fallback, ~~Event Reel search across days~~ (done, §5.6.1), ~~presence at event time~~ (done), "Summarize the day" (off by default) |
 | P3 | Multi-camera sync, public provider API (`window.eventReel.registerProvider`), Reolink media-source provider, weekly heatmap |
 
 ---
