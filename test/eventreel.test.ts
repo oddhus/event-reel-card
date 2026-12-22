@@ -498,6 +498,120 @@ describe("AI text that says nothing", () => {
     expect(merged.category).toBe("doorbell");
   });
 
+  describe("on a Nest row with the same title", () => {
+    const nest = { device_id: "nest-1", event_token: "TOKEN1" };
+    const nestRing = ev({
+      id: "nest:nest-1:1",
+      provider: "nest",
+      camera: "camera.doorbell",
+      start: iso("2026-10-08T10:00:00Z"),
+      title: "The doorbell rang at Doorbell",
+      category: "doorbell",
+      aliases: ["TOKEN1"],
+    });
+    const ring: EventReelRecord = {
+      ...failed,
+      nest,
+      camera: "camera.doorbell",
+      category: "doorbell",
+      labels: ["chime"],
+    };
+
+    it("shows a failed analysis on the row instead of repeating its title", () => {
+      const [row] = merge([ring], nestRing);
+      expect(row).toMatchObject({ title: "The doorbell rang at Doorbell", analysis: "failed" });
+      expect(row.extra).toBeUndefined();
+      expect(row.aliases).toContain("event_reel:failed");
+    });
+
+    it("says it once when a second attempt failed too", () => {
+      const [row] = merge(
+        [ring, { ...ring, id: "again", start: "2026-10-08T10:00:09Z" }],
+        nestRing,
+      );
+      expect(row.analysis).toBe("failed");
+      expect(row.extra).toBeUndefined();
+      expect(row.aliases).toContain("event_reel:again");
+    });
+
+    it("still lists a failed text that says something else", () => {
+      const person = { ...ring, id: "person", category: "person", labels: ["person"] };
+      const [row] = merge([person], nestRing);
+      expect(row.analysis).toBeUndefined();
+      expect(row.extra).toMatchObject([{ title: "Person at Doorbell", analysis: "failed" }]);
+    });
+
+    it("still lists the failed attempt when another text describes the ring", () => {
+      const [row] = merge(
+        [ring, { ...ring, id: "ok", description: "A child waits.", analysis: "ok" }],
+        nestRing,
+      );
+      expect(row).toMatchObject({ description: "A child waits.", analysis: "ok" });
+      expect(row.extra).toMatchObject([
+        { title: "The doorbell rang at Doorbell", analysis: "failed" },
+      ]);
+    });
+  });
+
+  it("says a failure once when two failed texts share a clip or a review", () => {
+    const ring = { ...failed, category: "doorbell", labels: ["chime"] };
+    const again = { ...ring, id: "again", start: "2026-10-08T10:00:09Z" };
+    const [onReview] = merge([ring, again], review());
+    const [shared] = merge([
+      { ...ring, nest: nestRef },
+      { ...again, nest: nestRef },
+    ]);
+    for (const row of [onReview, shared]) {
+      expect(row).toMatchObject({ title: "The doorbell rang at Entrance", analysis: "failed" });
+      expect(row.extra).toBeUndefined();
+    }
+  });
+
+  it("still lists a second failed attempt that came from somewhere else", () => {
+    const manual = {
+      ...failed,
+      id: "manual",
+      start: "2026-10-08T10:00:09Z",
+      source: "service",
+      nest: nestRef,
+    };
+    const both = [{ ...failed, nest: nestRef }, manual];
+    for (const [row] of [merge(both), merge(both, review())]) {
+      expect(row).toMatchObject({ title: "Person at Entrance", origin: "trigger" });
+      expect(row.extra).toMatchObject([
+        { start: iso("2026-10-08T10:00:09Z"), analysis: "failed", origin: "service" },
+      ]);
+    }
+  });
+
+  it("still lists a second text under the row's title that has a description or a frame", () => {
+    const second = { ...failed, id: "second", start: "2026-10-08T10:00:09Z" };
+    const [framed] = merge(
+      [failed, { ...second, key_frame: "/second.jpg", key_frame_number: 2, frame_count: 3 }],
+      review(),
+    );
+    expect(framed.extra).toMatchObject([{ selectedFrame: { number: 2, total: 3 } }]);
+    const [worded] = merge(
+      [
+        { ...failed, analysis: "ok", description: "A courier waits." },
+        { ...second, analysis: "ok", description: "The courier leaves." },
+      ],
+      review(),
+    );
+    expect(worded.description).toBe("A courier waits.");
+    expect(worded.extra).toMatchObject([{ description: "The courier leaves." }]);
+  });
+
+  it("never marks Frigate's own summary as a failed analysis, even under the same title", () => {
+    const [row] = merge([failed], review({ shortSummary: "A courier leaves a box." }));
+    expect(row).toMatchObject({
+      title: "Person at Entrance",
+      description: "A courier leaves a box.",
+    });
+    expect(row.analysis).toBeUndefined();
+    expect(row.extra).toMatchObject([{ title: "Person at Entrance", analysis: "failed" }]);
+  });
+
   /** An LLM Vision text about the doorbell's Nest event TOKEN1. */
   const llmText = (start: string, title: string, description: string) =>
     ev({
@@ -544,6 +658,7 @@ describe("AI text that says nothing", () => {
     expect(merge([failed, ring], review())[0]).toMatchObject({
       title: "The doorbell rang at Entrance",
       category: "doorbell",
+      extra: [{ title: "Person at Entrance", analysis: "failed" }],
     });
   });
 

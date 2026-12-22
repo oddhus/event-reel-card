@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The project uses
 
 ## Unreleased
 
+### Fixed
+
+- A Nest doorbell row whose AI analysis failed no longer repeats its own title under "Also
+  described". The row shows "Analysis failed" itself, as it did before 0.10.1.
+
 ## [0.10.1] - 2026-12-22
 
 ### Fixed
