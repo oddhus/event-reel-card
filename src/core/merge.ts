@@ -18,23 +18,57 @@ export type MergeOptions = {
 /** Providers whose events are AI text about a camera moment. */
 export const AI_PROVIDERS = ["llmvision", "event_reel"];
 
-const isText = (e: ReelEvent) => AI_PROVIDERS.includes(e.provider) && !!e.camera;
+const isText = (e: ReelEvent): e is ReelEvent & { camera: string } =>
+  AI_PROVIDERS.includes(e.provider) && !!e.camera;
 const isMedia = (e: ReelEvent) => e.provider === "frigate";
 
 const VAGUE: Category[] = ["motion", "custom"];
+
+/** Whether an event has a description or a title of its own (a failed analysis has neither). */
+const hasContent = (e: ReelEvent) => !!e.description || (!!e.title && !e.genericTitle);
+
+const isRing = (e: ReelEvent) => e.category === "doorbell";
+
+/** The first text whose title says something; a ring says more than "Person at …". */
+const titledText = (texts: ReelEvent[]) =>
+  texts.find((t) => isRing(t) && t.title) ?? texts.find((t) => t.title);
+
+/** The text that names the row: the earliest with content, else one with a generated title. */
+const leadText = (texts: ReelEvent[]) => texts.find(hasContent) ?? titledText(texts) ?? texts[0];
+
+/**
+ * The event whose title the row shows: `named`, unless it has only a generated title (or
+ * none) and a text without content has a better one, such as "The doorbell rang at …" on a
+ * doorbell moment. A title an AI wrote stays with its own description.
+ */
+function titleSource(named: ReelEvent, category: Category, texts: ReelEvent[]): ReelEvent {
+  if (named.title && !named.genericTitle) return named;
+  const bare = texts.filter((t) => t.title && !hasContent(t));
+  const ring = category === "doorbell" ? bare.find(isRing) : undefined;
+  return ring ?? (named.title ? named : (bare.at(0) ?? named));
+}
+
+/** Whether a ring makes the row a doorbell moment: one that no text before it describes. */
+const isRingMoment = (texts: ReelEvent[]) => {
+  const named = texts.findIndex(hasContent);
+  return texts.slice(0, named < 0 ? undefined : named + 1).some(isRing);
+};
+
+/** The other texts, for the detail; one without any words has nothing to show there. */
+const extraTexts = (texts: ReelEvent[], lead?: ReelEvent) =>
+  texts.filter((t) => t !== lead && (!!t.title || !!t.description)).map(extraText);
 
 function extraText({ start, title, description, analysis, origin, selectedFrame }: ReelEvent) {
   return { start, title, description, analysis, origin, selectedFrame };
 }
 
-/** Keep metadata and still priority tied to the primary description. */
-function descriptionMedia(texts: ReelEvent[], media?: ReelEvent) {
-  const info = texts[0];
-  const selected = info.selectedFrame;
+/** Keep metadata and still priority tied to the primary description (`lead`, if it is AI text). */
+function descriptionMedia(lead: ReelEvent | undefined, texts: ReelEvent[], media?: ReelEvent) {
+  const selected = lead?.selectedFrame;
   const stills = [...(media?.thumbnail ?? []), ...texts.flatMap((t) => t.thumbnail ?? [])];
   return {
-    analysis: info.analysis,
-    origin: info.origin,
+    analysis: lead?.analysis,
+    origin: lead?.origin,
     selectedFrame: selected,
     thumbnail: selected
       ? [selected.image, ...stills.filter((m) => m.path !== selected.image.path)]
@@ -42,39 +76,53 @@ function descriptionMedia(texts: ReelEvent[], media?: ReelEvent) {
   };
 }
 
-function mergeGroup(media: ReelEvent, texts: ReelEvent[]): ReelEvent {
-  const [first, ...rest] = texts;
-  // A text may already carry extra descriptions (the same clip described twice).
+/**
+ * One row from a media event and the AI texts about it, in time order. `matched` are the
+ * events that matched the media by time: a late text that only shares a Nest clip with one of
+ * them doesn't stretch the row.
+ */
+function mergeGroup(media: ReelEvent, texts: ReelEvent[], matched = texts): ReelEvent {
+  const best = leadText(texts);
+  // When no AI text says anything but the media does (Frigate's own summary, what Nest
+  // reported), the media keeps its title and category, and the texts only show in the detail.
+  const lead = hasContent(best) || !hasContent(media) ? best : undefined;
+  const category = isRingMoment(texts) ? "doorbell" : (lead ?? media).category;
+  const titled = titleSource(lead?.title ? lead : media, category, texts);
   const extra = [
     // A threat level comes with Frigate's own summary, which explains it: keep that text
     // when the AI text replaces it (without a description, the row falls back to it).
-    ...(media.threat && media.description && first.description
+    ...(media.threat && media.description && lead?.description
       ? [{ start: media.start, title: media.title, description: media.description }]
       : []),
-    ...(first.extra ?? []),
-    ...rest.flatMap((t) => [extraText(t), ...(t.extra ?? [])]),
-  ];
+    ...extraTexts(texts, lead),
+  ].sort((a, b) => a.start - b.start);
   return {
     ...media,
     sources: [...new Set([...texts.flatMap((t) => t.sources), ...media.sources])],
     aliases: [...(media.aliases ?? []), ...texts.flatMap((t) => [t.id, ...(t.aliases ?? [])])],
-    start: Math.min(media.start, first.start),
+    start: Math.min(media.start, ...texts.map((t) => t.start)),
     // An AI moment just after the review ended must still be inside the clip.
-    end: media.end === undefined ? undefined : Math.max(media.end, ...texts.map((t) => t.start)),
-    title: first.title,
-    description: first.description ?? media.description,
+    end: media.end === undefined ? undefined : Math.max(media.end, ...matched.map((t) => t.start)),
+    title: titled.title,
+    genericTitle: titled.genericTitle,
+    description: lead?.description ?? media.description,
     extra: extra.length ? extra : undefined,
-    category: VAGUE.includes(first.category) ? media.category : first.category,
-    ...descriptionMedia(texts, media),
+    category: VAGUE.includes(category) ? media.category : category,
+    ...descriptionMedia(lead, texts, media),
     raw: { media: media.raw, texts: texts.map((t) => t.raw) },
   };
 }
 
+/** Rows of AI text, and the texts behind each row that stands for more than one. */
+type Collapsed = { rows: ReelEvent[]; textsOf: Map<ReelEvent, ReelEvent[]> };
+
 /**
- * Two AI producers describing the same Nest event share its clip: keep the earliest text as
- * the row and the others as extra text, so a ring described twice is still one row.
+ * Two AI producers describing the same Nest event share its clip: the earliest gives the row
+ * its id and time, the earliest with content its words, and the others become extra text, so
+ * a ring described twice is still one row. `textsOf` keeps the texts with their own times,
+ * for a row that then joins a review with other texts.
  */
-function collapseSameClip(texts: ReelEvent[]): ReelEvent[] {
+function collapseSameClip(texts: ReelEvent[]): Collapsed {
   // The Nest event, so a text whose clip wasn't found still meets its twin; else the clip.
   const keyOf = (t: ReelEvent) => {
     const token = nestToken(t);
@@ -95,12 +143,21 @@ function collapseSameClip(texts: ReelEvent[]): ReelEvent[] {
       out.push(t);
     }
   }
-  return out.map((t) => {
+  const textsOf = new Map<ReelEvent, ReelEvent[]>();
+  const rows = out.map((t) => {
     const key = keyOf(t);
-    const same = key ? (byClip.get(key) ?? []) : [];
-    if (same.length < 2) return t;
+    const found = key ? (byClip.get(key) ?? []) : [];
+    if (found.length < 2) return t;
+    // A ring noticed by either producer makes it a doorbell moment, whoever describes it.
+    // Texts without content keep their category, which tells a ring from the rest.
+    const same = found.some(isRing)
+      ? found.map((s) => (hasContent(s) ? { ...s, category: "doorbell" as const } : s))
+      : found;
     const [first, ...rest] = same;
-    return {
+    const lead = leadText(same);
+    const titled = titleSource(lead, lead.category, same);
+    const extra = extraTexts(same, lead);
+    const row = {
       ...first,
       clip: first.clip ?? rest.find((r) => r.clip)?.clip,
       camera: first.camera ?? rest.find((r) => r.camera)?.camera,
@@ -109,13 +166,17 @@ function collapseSameClip(texts: ReelEvent[]): ReelEvent[] {
         : (rest.find((r) => r.camera)?.cameraLabel ?? first.cameraLabel),
       sources: [...new Set(same.flatMap((s) => s.sources))],
       aliases: [...(first.aliases ?? []), ...rest.flatMap((r) => [r.id, ...(r.aliases ?? [])])],
-      description: first.description,
-      // A ring noticed by either producer makes it a doorbell moment.
-      category: same.some((s) => s.category === "doorbell") ? "doorbell" : first.category,
-      extra: [...(first.extra ?? []), ...rest.map(extraText)],
-      ...descriptionMedia(same),
+      title: titled.title,
+      genericTitle: titled.genericTitle,
+      description: lead.description,
+      category: VAGUE.includes(lead.category) ? first.category : lead.category,
+      extra: extra.length ? extra : undefined,
+      ...descriptionMedia(lead, same),
     };
+    textsOf.set(row, same);
+    return row;
   });
+  return { rows, textsOf };
 }
 
 const NEST_CLIP = "media-source://nest/";
@@ -155,7 +216,7 @@ function joinNest(events: ReelEvent[]): { nest: ReelEvent[]; others: ReelEvent[]
     // The earliest text guessed: a later, more specific one still names the row.
     return {
       ...merged,
-      category: texts.find((t) => specific(t.category))?.category ?? row.category,
+      category: texts.find((t) => hasContent(t) && specific(t.category))?.category ?? row.category,
     };
   });
   return { nest, others };
@@ -172,7 +233,7 @@ function mergeTimed(events: ReelEvent[], opts: MergeOptions): ReelEvent[] {
   const ai = events.filter(
     (e) => AI_PROVIDERS.includes(e.provider) && (!!e.camera || !!nestToken(e)),
   );
-  const collapsed = collapseSameClip([...ai].sort((a, b) => a.start - b.start));
+  const { rows: collapsed, textsOf } = collapseSameClip([...ai].sort((a, b) => a.start - b.start));
   const texts = collapsed.filter(isText);
   const media = events.filter(isMedia);
   const rest = [
@@ -194,7 +255,7 @@ function mergeTimed(events: ReelEvent[], opts: MergeOptions): ReelEvent[] {
   for (const t of texts) {
     let best: ReelEvent | undefined;
     let bestDistance = Infinity;
-    for (const m of mediaByCamera.get(t.camera!) ?? []) {
+    for (const m of mediaByCamera.get(t.camera) ?? []) {
       const end = m.end ?? opts.now;
       if (t.start < m.start - opts.before || t.start > end + opts.after) continue;
       const distance = Math.abs(t.start - m.start);
@@ -212,14 +273,20 @@ function mergeTimed(events: ReelEvent[], opts: MergeOptions): ReelEvent[] {
     }
   }
 
-  const aiCameras = new Set(texts.map((t) => t.camera!));
+  const aiCameras = new Set(texts.map((t) => t.camera));
   const grace = opts.graceSeconds ?? 180;
   const out: ReelEvent[] = [...rest, ...unmatchedTexts];
 
   for (const m of media) {
     const group = assigned.get(m);
     if (group) {
-      out.push(mergeGroup(m, group));
+      out.push(
+        mergeGroup(
+          m,
+          group.flatMap((t) => textsOf.get(t) ?? [t]).sort((a, b) => a.start - b.start),
+          group,
+        ),
+      );
       continue;
     }
     if (!opts.showUnmatched) continue;

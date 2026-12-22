@@ -11,7 +11,10 @@ import {
   latestEventReelBefore,
 } from "../src/providers/eventreel";
 import type { EventReelMapContext, EventReelRecord } from "../src/providers/eventreel";
+import { reviewToEvent } from "../src/providers/frigate";
+import type { FrigateReviewMetadata } from "../src/providers/frigate";
 import type { HassEntity, HomeAssistant } from "../src/ha-types";
+import type { ReelEvent } from "../src/types";
 import { ev, iso } from "./helpers";
 
 const state = (entity_id: string, attributes: Record<string, unknown> = {}): HassEntity => ({
@@ -360,6 +363,339 @@ describe("merging Event Reel text", () => {
     expect(row.title).toBe("Child opens the door");
     expect(row.extra?.map((x) => x.title)).toEqual(["Child looks out"]);
     expect(row.sources).toEqual(["event_reel", "llmvision", "frigate"]);
+  });
+});
+
+describe("AI text that says nothing", () => {
+  const opts = {
+    before: 15,
+    after: 30,
+    now: iso("2026-10-08T12:00:00Z"),
+    showUnmatched: true,
+    hideUnconfirmed: false,
+  };
+  const review = (metadata: FrigateReviewMetadata | null = null) =>
+    reviewToEvent(
+      {
+        id: "r1",
+        camera: "entrance",
+        start_time: iso("2026-10-08T10:00:00Z"),
+        end_time: iso("2026-10-08T10:00:50Z"),
+        severity: "alert",
+        data: { objects: ["person"], metadata },
+      },
+      "frigate",
+      { cameras, localize: getLocalize("en") },
+    );
+  /** What the integration stores when the AI didn't answer: no title and no description. */
+  const failed: EventReelRecord = {
+    id: "failed",
+    start: "2026-10-08T10:00:02Z",
+    camera: "camera.entrance",
+    title: "",
+    description: null,
+    category: "person",
+    labels: ["person"],
+    source: "trigger",
+    analysis: "failed",
+  };
+  const described: EventReelRecord = {
+    ...failed,
+    id: "described",
+    start: "2026-10-08T10:00:20Z",
+    title: "Courier leaves a parcel",
+    description: "A courier puts a box by the door.",
+    category: "package",
+    analysis: "ok",
+  };
+  const merge = (records: EventReelRecord[], ...others: ReelEvent[]) =>
+    mergeEvents([...others, ...eventReelToEvents(records, ctx())], opts);
+
+  it("names the row by the first text with content, not by an earlier failed one", () => {
+    const rows = merge([failed, described], review());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: "frigate:frigate:r1",
+      title: "Courier leaves a parcel",
+      description: "A courier puts a box by the door.",
+      category: "package",
+      analysis: "ok",
+      start: iso("2026-10-08T10:00:00Z"),
+    });
+    // The failed attempt stays in the detail, with its own outcome.
+    expect(rows[0].extra).toMatchObject([{ title: "Person at Entrance", analysis: "failed" }]);
+    expect(rows[0].aliases).toEqual(
+      expect.arrayContaining(["event_reel:failed", "event_reel:described"]),
+    );
+  });
+
+  it("starts the row at the earliest text even when a later one names it", () => {
+    const early = { ...failed, start: "2026-10-08T09:59:50Z" };
+    expect(merge([early, described], review())[0].start).toBe(iso("2026-10-08T09:59:50Z"));
+  });
+
+  it("keeps Frigate's own title and summary together when the AI text failed", () => {
+    const summary = { title: "Courier delivers a parcel", shortSummary: "A courier leaves a box." };
+    const [row] = merge([failed], review(summary));
+    expect(row.title).toBe("Courier delivers a parcel");
+    expect(row.description).toBe("A courier leaves a box.");
+    // The text shown is Frigate's, so the failure belongs to the failed text alone.
+    expect(row.analysis).toBeUndefined();
+    expect(row.extra).toMatchObject([{ title: "Person at Entrance", analysis: "failed" }]);
+    expect(row.sources).toEqual(["event_reel", "frigate"]);
+  });
+
+  it("still says the doorbell rang when nobody described the moment", () => {
+    const ring = { ...failed, category: "doorbell", labels: ["chime"] };
+    const [row] = merge([ring], review());
+    expect(row).toMatchObject({
+      title: "The doorbell rang at Entrance",
+      category: "doorbell",
+      analysis: "failed",
+    });
+    expect(row.extra).toBeUndefined();
+  });
+
+  it("stays a doorbell moment when the ring's own analysis failed and a later text names it", () => {
+    const ring = { ...failed, category: "doorbell", labels: ["chime"] };
+    const [row] = merge([ring, described], review());
+    expect(row).toMatchObject({ title: "Courier leaves a parcel", category: "doorbell" });
+    expect(row.extra).toMatchObject([{ title: "The doorbell rang at Entrance" }]);
+  });
+
+  it("names a shared Nest clip by the text with content, and keeps the row's id and time", () => {
+    const nest = { device_id: "nest-1", event_token: "TOKEN1" };
+    const camera = "camera.doorbell";
+    const rows = merge([
+      { ...failed, nest, camera },
+      { ...described, nest, camera },
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: "event_reel:failed",
+      start: iso("2026-10-08T10:00:02Z"),
+      title: "Courier leaves a parcel",
+      description: "A courier puts a box by the door.",
+      category: "package",
+      analysis: "ok",
+    });
+    expect(rows[0].extra).toMatchObject([{ title: "Person at Doorbell", analysis: "failed" }]);
+  });
+
+  it("keeps Nest's ring title when the text about it failed", () => {
+    const row = ev({
+      id: "nest:nest-1:1",
+      provider: "nest",
+      camera: "camera.doorbell",
+      start: iso("2026-10-08T10:00:00Z"),
+      title: "The doorbell rang at Doorbell",
+      category: "doorbell",
+      aliases: ["TOKEN1"],
+    });
+    const nest = { device_id: "nest-1", event_token: "TOKEN1" };
+    const [merged] = merge([{ ...failed, nest, camera: "camera.doorbell" }], row);
+    expect(merged.title).toBe("The doorbell rang at Doorbell");
+    expect(merged.category).toBe("doorbell");
+  });
+
+  /** An LLM Vision text about the doorbell's Nest event TOKEN1. */
+  const llmText = (start: string, title: string, description: string) =>
+    ev({
+      id: "llmvision:u1",
+      provider: "llmvision",
+      camera: "camera.entrance",
+      start: iso(start),
+      title,
+      description,
+      category: "person",
+      nestToken: "TOKEN1",
+    });
+  const nestRef = { device_id: "nest-1", event_token: "TOKEN1" };
+
+  it("keeps the media's category with its title when the AI text failed", () => {
+    const summary = { title: "Courier delivers a parcel", shortSummary: "A courier leaves a box." };
+    const wrong = { ...failed, category: "animal", labels: ["dog"] };
+    expect(merge([wrong], review(summary))[0].category).toBe("person");
+    const ring = { ...failed, category: "doorbell", labels: ["chime"] };
+    expect(merge([ring], review(summary))[0]).toMatchObject({
+      title: "Courier delivers a parcel",
+      category: "doorbell",
+    });
+    const nestPerson = ev({
+      id: "nest:nest-1:1",
+      provider: "nest",
+      camera: "camera.doorbell",
+      start: iso("2026-10-08T10:00:00Z"),
+      title: "Person at Doorbell",
+      category: "person",
+      aliases: ["TOKEN1"],
+    });
+    expect(merge([{ ...wrong, nest: nestRef }], nestPerson)[0].category).toBe("person");
+  });
+
+  it("prefers a ring when every text about the moment failed", () => {
+    const ring = {
+      ...failed,
+      id: "ring",
+      start: "2026-10-08T10:00:10Z",
+      category: "doorbell",
+      labels: ["chime"],
+    };
+    expect(merge([failed, ring], review())[0]).toMatchObject({
+      title: "The doorbell rang at Entrance",
+      category: "doorbell",
+    });
+  });
+
+  it("takes the frame choice from the text that names the row", () => {
+    const chosen = { ...described, key_frame: "/chosen.jpg", key_frame_number: 2, frame_count: 3 };
+    const [row] = merge([{ ...failed, key_frame: "/failed.jpg" }, chosen], review());
+    expect(row.selectedFrame).toMatchObject({ number: 2, total: 3 });
+    expect(row.thumbnail?.[0].path).toBe("/chosen.jpg");
+  });
+
+  it("keeps a generated title when the described text about a shared clip has none", () => {
+    const ring = { ...failed, category: "doorbell", labels: ["chime"], nest: nestRef };
+    const llm = llmText("2026-10-08T10:00:05Z", "", "A child waits on the step.");
+    expect(merge([ring], llm)[0]).toMatchObject({
+      title: "The doorbell rang at Entrance",
+      genericTitle: true,
+      description: "A child waits on the step.",
+      category: "doorbell",
+    });
+  });
+
+  it("orders texts by their own times when two of them share a clip", () => {
+    // The clip's first text failed before the independent one; its good text came after it.
+    const early = { ...failed, nest: nestRef };
+    const own = { ...described, start: "2026-10-08T10:00:10Z" };
+    const late = llmText("2026-10-08T10:00:20Z", "Courier walks away", "The courier leaves.");
+    const [row, ...others] = merge([early, own], late, review());
+    expect(others).toEqual([]);
+    expect(row.title).toBe("Courier leaves a parcel");
+    expect(row.extra?.map((x) => [x.start, x.title])).toEqual([
+      [iso("2026-10-08T10:00:02Z"), "Person at Entrance"],
+      [iso("2026-10-08T10:00:20Z"), "Courier walks away"],
+    ]);
+  });
+
+  it("doesn't stretch the clip to a late text that shares an earlier one's Nest event", () => {
+    const early = { ...described, start: "2026-10-08T10:00:05Z", nest: nestRef };
+    const late = llmText("2026-10-08T10:30:00Z", "Courier at the door", "Described much later.");
+    const [row, ...others] = merge([early], late, review());
+    expect(others).toEqual([]);
+    expect(row.end).toBe(iso("2026-10-08T10:00:50Z"));
+  });
+
+  it("keeps the ring's title on a review when the described text has none", () => {
+    const ring = { ...failed, category: "doorbell", labels: ["chime"], nest: nestRef };
+    const llm = llmText("2026-10-08T10:00:05Z", "", "A child waits on the step.");
+    expect(merge([ring], llm, review())[0]).toMatchObject({
+      title: "The doorbell rang at Entrance",
+      description: "A child waits on the step.",
+      category: "doorbell",
+    });
+  });
+
+  it("names a shared clip by its ring when both analyses failed", () => {
+    const person = { ...failed, nest: nestRef };
+    const ring = {
+      ...person,
+      id: "ring",
+      start: "2026-10-08T10:00:10Z",
+      category: "doorbell",
+      labels: ["chime"],
+    };
+    const named = { title: "The doorbell rang at Entrance", category: "doorbell" };
+    expect(merge([person, ring])[0]).toMatchObject(named);
+    expect(merge([person, ring], review())[0]).toMatchObject(named);
+  });
+
+  it("keeps the category of a described text over a doorbell text after it", () => {
+    const early = { ...failed, nest: nestRef };
+    const parcel = { ...described, start: "2026-10-08T10:00:05Z" };
+    const guess = {
+      ...llmText("2026-10-08T10:00:20Z", "Someone at the door", "A person waits."),
+      category: "doorbell" as const,
+    };
+    expect(merge([early, parcel], guess, review())[0]).toMatchObject({
+      title: "Courier leaves a parcel",
+      category: "package",
+    });
+  });
+
+  it("lists a flagged review's summary among the other texts by time", () => {
+    const flagged = review({
+      title: "Person tries the door",
+      shortSummary: "A person pulls the handle.",
+      potential_threat_level: 1,
+    });
+    const early = { ...failed, start: "2026-10-08T09:59:50Z" };
+    expect(merge([early, described], flagged)[0].extra?.map((x) => x.title)).toEqual([
+      "Person at Entrance",
+      "Person tries the door",
+    ]);
+  });
+
+  it("says the doorbell rang when the text that describes the moment has no title of its own", () => {
+    const ring = { ...failed, category: "doorbell", labels: ["chime"] };
+    const untitled = { ...described, title: "", category: "person" };
+    const expected = {
+      title: "The doorbell rang at Entrance",
+      description: "A courier puts a box by the door.",
+      category: "doorbell",
+    };
+    expect(merge([ring, untitled], review())[0]).toMatchObject(expected);
+    const shared = merge([
+      { ...ring, nest: nestRef },
+      { ...untitled, nest: nestRef },
+    ]);
+    expect(shared).toHaveLength(1);
+    expect(shared[0]).toMatchObject(expected);
+    // Frigate wrote a summary but no title.
+    expect(merge([ring], review({ shortSummary: "A person waits." }))[0]).toMatchObject({
+      title: "The doorbell rang at Entrance",
+      description: "A person waits.",
+      category: "doorbell",
+    });
+  });
+
+  it("never puts one text's own title above another text's description", () => {
+    const untitled = llmText("2026-10-08T10:00:05Z", "", "A courier leaves a parcel.");
+    const dog = {
+      ...described,
+      start: "2026-10-08T10:00:10Z",
+      title: "A dog runs past",
+      description: "A brown dog runs by.",
+      category: "animal",
+    };
+    const [row] = merge([dog], untitled, review());
+    expect(row).toMatchObject({
+      title: "Person at Entrance",
+      description: "A courier leaves a parcel.",
+    });
+    expect(row.extra?.map((x) => x.title)).toEqual(["A dog runs past"]);
+    const [shared] = merge([{ ...dog, nest: nestRef }], untitled);
+    expect(shared.description).toBe("A courier leaves a parcel.");
+    expect(shared.title).not.toBe("A dog runs past");
+  });
+
+  it("lists no extra text for an event without any words", () => {
+    const blank = { ...llmText("2026-10-08T10:00:30Z", "", ""), description: undefined };
+    const [row] = merge([described], blank, review());
+    expect(row.title).toBe("Courier leaves a parcel");
+    expect(row.extra).toBeUndefined();
+  });
+
+  it("never blanks a title with an LLM Vision event that has none", () => {
+    const blank = ev({
+      id: "llmvision:u1",
+      provider: "llmvision",
+      camera: "camera.entrance",
+      start: iso("2026-10-08T10:00:05Z"),
+      title: "",
+    });
+    expect(merge([], review(), blank)[0].title).toBe("Person at Entrance");
   });
 });
 
