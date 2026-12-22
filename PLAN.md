@@ -538,11 +538,14 @@ Goal: one row per real-world moment, with the AI title and description plus the 
    the detail, in time order. A failed analysis has no content: its title is made from the
    category and camera (`genericTitle`), so it names the row only when nothing better does.
    If no text has content but the media does (Frigate's GenAI summary, a Nest row's own
-   title), the media keeps its title and category and every text goes into `extra` (one
-   without any words is left out there). A row whose title would be a generated one says
-   "The doorbell rang at …" on a doorbell moment, but never takes a title an AI wrote about
-   something else. A ring makes the row a doorbell moment unless a text before it describes something else, also
-   when the ring's own analysis failed. Texts that share a Nest clip are ordered by their
+   title), the media keeps its title and category, and the texts go into `extra`. But when
+   the media has no description and the first text with the row's title has no content, the
+   row takes that text's analysis outcome, source and selected frame instead of listing it.
+   `extra` leaves out a text without any words, and one without content that only repeats the
+   row's title, outcome and source. A row whose title would be a generated one says "The
+   doorbell rang at …" on a doorbell moment, but never takes a title an AI wrote about
+   something else. A ring makes the row a doorbell moment unless a text before it describes
+   something else, also when the ring's own analysis failed. Texts that share a Nest clip are ordered by their
    own times here, not by the time of the row they collapsed into. Between those texts, a
    ring noticed by either producer makes it a doorbell moment, whichever came first.
    Never turn a second AI event into a separate row with a made-up clip.

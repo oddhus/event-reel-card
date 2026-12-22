@@ -54,15 +54,25 @@ const isRingMoment = (texts: ReelEvent[]) => {
   return texts.slice(0, named < 0 ? undefined : named + 1).some(isRing);
 };
 
-/** The other texts, for the detail; one without any words has nothing to show there. */
-const extraTexts = (texts: ReelEvent[], lead?: ReelEvent) =>
-  texts.filter((t) => t !== lead && (!!t.title || !!t.description)).map(extraText);
+/** Whether a text adds nothing to a row that has this title and shows the text `shown`. */
+const repeatsRow = (t: ReelEvent, title: string, shown?: ReelEvent) =>
+  !hasContent(t) &&
+  !t.selectedFrame &&
+  t.title === title &&
+  t.analysis === shown?.analysis &&
+  t.origin === shown?.origin;
+
+/** The other texts, for the detail, without those that have no words or only repeat the row. */
+const extraTexts = (texts: ReelEvent[], title: string, shown?: ReelEvent) =>
+  texts
+    .filter((t) => t !== shown && (!!t.title || !!t.description) && !repeatsRow(t, title, shown))
+    .map(extraText);
 
 function extraText({ start, title, description, analysis, origin, selectedFrame }: ReelEvent) {
   return { start, title, description, analysis, origin, selectedFrame };
 }
 
-/** Keep metadata and still priority tied to the primary description (`lead`, if it is AI text). */
+/** Keep metadata and still priority tied to the AI text the row shows (`lead`), if any. */
 function descriptionMedia(lead: ReelEvent | undefined, texts: ReelEvent[], media?: ReelEvent) {
   const selected = lead?.selectedFrame;
   const stills = [...(media?.thumbnail ?? []), ...texts.flatMap((t) => t.thumbnail ?? [])];
@@ -88,13 +98,17 @@ function mergeGroup(media: ReelEvent, texts: ReelEvent[], matched = texts): Reel
   const lead = hasContent(best) || !hasContent(media) ? best : undefined;
   const category = isRingMoment(texts) ? "doorbell" : (lead ?? media).category;
   const titled = titleSource(lead?.title ? lead : media, category, texts);
+  // A text without content under the media's own title (a failed analysis of a Nest ring) has
+  // only its outcome to add, which the row shows, unless its description is the media's.
+  const shown =
+    lead ?? (media.description ? undefined : texts.find((t) => t.title === titled.title));
   const extra = [
     // A threat level comes with Frigate's own summary, which explains it: keep that text
     // when the AI text replaces it (without a description, the row falls back to it).
     ...(media.threat && media.description && lead?.description
       ? [{ start: media.start, title: media.title, description: media.description }]
       : []),
-    ...extraTexts(texts, lead),
+    ...extraTexts(texts, titled.title, shown),
   ].sort((a, b) => a.start - b.start);
   return {
     ...media,
@@ -108,7 +122,7 @@ function mergeGroup(media: ReelEvent, texts: ReelEvent[], matched = texts): Reel
     description: lead?.description ?? media.description,
     extra: extra.length ? extra : undefined,
     category: VAGUE.includes(category) ? media.category : category,
-    ...descriptionMedia(lead, texts, media),
+    ...descriptionMedia(shown, texts, media),
     raw: { media: media.raw, texts: texts.map((t) => t.raw) },
   };
 }
@@ -156,7 +170,7 @@ function collapseSameClip(texts: ReelEvent[]): Collapsed {
     const [first, ...rest] = same;
     const lead = leadText(same);
     const titled = titleSource(lead, lead.category, same);
-    const extra = extraTexts(same, lead);
+    const extra = extraTexts(same, titled.title, lead);
     const row = {
       ...first,
       clip: first.clip ?? rest.find((r) => r.clip)?.clip,

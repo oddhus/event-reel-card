@@ -341,3 +341,14 @@ Rebutted: a ring noticed by either producer makes a shared clip a doorbell momen
 came first (the rule on main); the merged end follows text starts, not text ends (on main,
 tested). The title fixes from round 3 came after the last round; tests cover them. Left open:
 an LLM Vision event with a description but no title that matches nothing has an empty title.
+
+**2026-12-22, a failed ring's title shown once.** Seen on a real Home Assistant after 0.10.1:
+a Nest row whose only analysis failed listed its own title under "Also described". Two rounds
+by a fresh Opus context (Fable was out of usage credits) and GPT-6-sol (xhigh). Fixed:
+- A second failed attempt from another source stays listed: a text is left out only when its
+  title, outcome and source are the row's and it has no frame choice.
+- PLAN §3.5 step 3 said every text goes into `extra`, and left out that the row also takes
+  the text's source and frame.
+- Tests: a failed text under another title stays listed, and so does a second text with a
+  description or a frame.
+Round 2 found nothing.
